@@ -113,6 +113,8 @@ on:
         required: false
       SPARKLE_PUBLIC_KEY:
         required: false
+      SUBMODULE_ACCESS_TOKEN:
+        required: false
       TAURI_SIGNING_PRIVATE_KEY:
         required: false
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
@@ -132,8 +134,19 @@ jobs:
     runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # The default token reads only the calling repository, so private submodules need their own.
+      - name: Check out submodules
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ secrets.SUBMODULE_ACCESS_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=()
+          if [ -n "$ACCESS_TOKEN" ]; then
+            auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
+          fi
+          git "${auth[@]}" submodule update --init --recursive
 
       - name: Resolve version
         id: ver
@@ -221,8 +234,19 @@ jobs:
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # The default token reads only the calling repository, so private submodules need their own.
+      - name: Check out submodules
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ secrets.SUBMODULE_ACCESS_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=()
+          if [ -n "$ACCESS_TOKEN" ]; then
+            auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
+          fi
+          git "${auth[@]}" submodule update --init --recursive
 
       - name: Resolve version
         id: ver
@@ -359,8 +383,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # The default token reads only the calling repository, so private submodules need their own.
+      - name: Check out submodules
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ secrets.SUBMODULE_ACCESS_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=()
+          if [ -n "$ACCESS_TOKEN" ]; then
+            auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
+          fi
+          git "${auth[@]}" submodule update --init --recursive
 
       - name: Resolve version
         id: ver
@@ -403,8 +438,19 @@ jobs:
     runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # The default token reads only the calling repository, so private submodules need their own.
+      - name: Check out submodules
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ secrets.SUBMODULE_ACCESS_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=()
+          if [ -n "$ACCESS_TOKEN" ]; then
+            auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
+          fi
+          git "${auth[@]}" submodule update --init --recursive
 
       - name: Resolve the dist folder
         id: dist
@@ -441,8 +487,19 @@ jobs:
     runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # The default token reads only the calling repository, so private submodules need their own.
+      - name: Check out submodules
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ secrets.SUBMODULE_ACCESS_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=()
+          if [ -n "$ACCESS_TOKEN" ]; then
+            auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
+          fi
+          git "${auth[@]}" submodule update --init --recursive
 
       - name: Resolve version
         id: ver
@@ -502,8 +559,19 @@ jobs:
     steps:
       # TestFlight's What to Test lists the commits since the previous tag.
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # The default token reads only the calling repository, so private submodules need their own.
+      - name: Check out submodules
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ secrets.SUBMODULE_ACCESS_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=()
+          if [ -n "$ACCESS_TOKEN" ]; then
+            auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
+          fi
+          git "${auth[@]}" submodule update --init --recursive
           fetch-depth: 0
 
       - name: Resolve version
@@ -586,8 +654,19 @@ jobs:
     steps:
       # The release notes list the commits since the previous tag.
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # The default token reads only the calling repository, so private submodules need their own.
+      - name: Check out submodules
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ secrets.SUBMODULE_ACCESS_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=()
+          if [ -n "$ACCESS_TOKEN" ]; then
+            auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
+          fi
+          git "${auth[@]}" submodule update --init --recursive
           fetch-depth: 0
 
       - name: Resolve version

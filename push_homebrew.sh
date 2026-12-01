@@ -92,6 +92,12 @@ else
     git remote add upstream "$HOMEBREW_TAP_URL"
 fi
 
+# A CI runner has no git identity, and GitHub credits its account as a co-author on merge.
+if ! git config user.email >/dev/null && [ -n "${GITHUB_ACTOR:-}" ] && [ -n "${GITHUB_ACTOR_ID:-}" ]; then
+    git config user.name "$GITHUB_ACTOR"
+    git config user.email "${GITHUB_ACTOR_ID}+${GITHUB_ACTOR}@users.noreply.github.com"
+fi
+
 git fetch upstream
 # Park HEAD on main before resetting so a parallel run's in-progress
 # bump branch can't be silently moved out from under it.

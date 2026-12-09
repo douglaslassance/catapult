@@ -27,6 +27,8 @@ fi
 cd "$CATAPULT_APP_ROOT"
 
 VERSION="$(catapult_version "${1:-}" 0.0.0)"
+# dev.sh sets CATAPULT_DEV_CONFIG to build a development bundle, which it signs and installs itself.
+SWIFT_CONFIG="${CATAPULT_DEV_CONFIG:-release}"
 APP_NAME="$CATAPULT_APP_NAME"
 SLUG="$CATAPULT_APP_SLUG"
 TARGET="$CATAPULT_BUILD_TARGET_TRIPLE"
@@ -40,7 +42,7 @@ echo ""
 
 rm -rf "${BUILD_DIR}"
 mkdir -p "${DIST_DIR}"
-swift package clean
+[ -n "${CATAPULT_DEV_CONFIG:-}" ] || swift package clean
 
 echo "📦 Resolving dependencies..."
 swift package resolve
@@ -54,13 +56,13 @@ echo ""
 echo "📦 Building ${CATAPULT_BUILD_ARCH} binary..."
 # TODO: Drop --build-system native once swiftbuild stops linking with the deployment target as the SDK version (Xcode 27.2).
 app_intents_flags
-swift build -c release --arch "$CATAPULT_BUILD_ARCH" --build-system native "${CATAPULT_APP_INTENTS_FLAGS[@]}"
+swift build -c "$SWIFT_CONFIG" --arch "$CATAPULT_BUILD_ARCH" --build-system native "${CATAPULT_APP_INTENTS_FLAGS[@]}"
 echo ""
 
 echo "📱 Creating app bundle..."
 mkdir -p "${APP_PATH}/Contents/MacOS" "${APP_PATH}/Contents/Resources"
 
-BINARY=".build/release/${CATAPULT_BUILD_EXECUTABLE}"
+BINARY=".build/${SWIFT_CONFIG}/${CATAPULT_BUILD_EXECUTABLE}"
 if [ ! -f "$BINARY" ]; then
     echo "❌ Binary not found: $BINARY"
     exit 1
@@ -84,18 +86,18 @@ cp "${BUILD_DIR}/AppIcon.icns" "${APP_PATH}/Contents/Resources/"
 [ -f "${BUILD_DIR}/Assets.car" ] && cp "${BUILD_DIR}/Assets.car" "${APP_PATH}/Contents/Resources/"
 [ -f LICENSE ] && cp LICENSE "${APP_PATH}/Contents/Resources/"
 [ -d Licenses ] && cp -R Licenses "${APP_PATH}/Contents/Resources/"
-app_intents_metadata "$APP_PATH"
+app_intents_metadata "$APP_PATH" "$SWIFT_CONFIG"
 
 # SPM resource bundle (Bundle.module support)
 BUNDLE_PATH="${APP_PATH}/Contents/Resources/${CATAPULT_APP_RESOURCE_BUNDLE_NAME}"
-if [ -d ".build/release/${CATAPULT_APP_RESOURCE_BUNDLE_NAME}" ]; then
-    cp -r ".build/release/${CATAPULT_APP_RESOURCE_BUNDLE_NAME}" "${BUNDLE_PATH}"
+if [ -d ".build/${SWIFT_CONFIG}/${CATAPULT_APP_RESOURCE_BUNDLE_NAME}" ]; then
+    cp -r ".build/${SWIFT_CONFIG}/${CATAPULT_APP_RESOURCE_BUNDLE_NAME}" "${BUNDLE_PATH}"
     echo "✅ Resource bundle copied"
 else
     # Some packages (no `resources:` in target) don't emit a resource bundle.
     # Skip; downstream actool / plist writes will be no-ops or fail clearly.
     BUNDLE_PATH=""
-    echo "ℹ️  No SPM resource bundle in .build/release — skipping"
+    echo "ℹ️  No SPM resource bundle in .build/${SWIFT_CONFIG}, skipping"
 fi
 
 if [ -n "$BUNDLE_PATH" ] && [ -d "$CATAPULT_BUILD_ASSETS" ]; then
@@ -112,6 +114,7 @@ fi
 # Info.plist for the app bundle
 "$CATAPULT_PYTHON" "${SCRIPT_DIR}/render_plist.py" "$CATAPULT_CONFIG" \
     --kind direct --version "$VERSION" \
+    ${CATAPULT_DEV_BUILD_NUMBER:+--build-number "$CATAPULT_DEV_BUILD_NUMBER"} \
     --out "${APP_PATH}/Contents/Info.plist"
 
 # `CFBundleIconName` names an entry inside a compiled asset catalogue rather
@@ -167,6 +170,11 @@ if [ -n "${CATAPULT_HAS_SPARKLE:-}" ]; then
         echo "⚠️  Sparkle.xcframework not found — run 'swift package resolve' first"
     fi
     echo ""
+fi
+
+if [ -n "${CATAPULT_DEV_CONFIG:-}" ]; then
+    echo "✅ App bundle created"
+    exit 0
 fi
 
 # Code sign (Developer ID — nested binaries use --preserve-metadata=entitlements;

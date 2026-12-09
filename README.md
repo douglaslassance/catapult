@@ -206,6 +206,21 @@ Individual scripts are also available if you need to run just one step:
 
 All scripts source `.env` from beside `catapult.toml` for local secrets.
 
+For a development copy of a Swift or Tauri macOS app, `dev.sh` runs the same
+bundle steps as `build.sh` in the debug configuration (`CONFIG=release` for the
+other), with no DMG, notarization, updater bundle, timestamp or hardened
+runtime. It signs once in `build/`, with `<SLUG>_SIGNING_IDENTITY` or else the
+first Apple Development identity, and the direct entitlements, so a sandboxed
+app shares the release's container. Then it installs the app to `/Applications`
+and opens it.
+
+```sh
+./catapult/dev.sh                    # build, sign, install and open
+./catapult/dev.sh --target desktop   # one of several [targets]
+./catapult/dev.sh --no-launch        # install without opening
+./catapult/dev.sh --no-install       # build and sign only
+```
+
 > **Sparkle parity.** Declaring `[sparkle]` in `catapult.toml` enables embedding
 > + signing in the direct build, but you must also `import Sparkle` in your
 > `Package.swift` and wire `SPUStandardUpdaterController` into your app. If

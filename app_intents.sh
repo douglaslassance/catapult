@@ -29,11 +29,11 @@ JSON
     )
 }
 
-# Writes Metadata.appintents into the bundle at $1, from the build just made.
+# Writes Metadata.appintents into the bundle at $1, from the build just made in configuration $2 (release by default).
 app_intents_metadata() {
     app_intents_enabled || return 0
     local app="$1"
-    local objects=".build/release/${CATAPULT_BUILD_SWIFT_TARGET}.build"
+    local objects=".build/${2:-release}/${CATAPULT_BUILD_SWIFT_TARGET}.build"
     local values
     values="$(mktemp)"
     printf '%s\n' "$objects"/*.swiftconstvalues >"$values"

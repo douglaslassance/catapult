@@ -53,12 +53,20 @@ BUILD_DIR="$CATAPULT_BUILD_DIR"
 DIST_DIR="$CATAPULT_DIST_DIR"
 TAURI_DIR="$CATAPULT_BUILD_TAURI_DIR"
 BASENAME="${SLUG}-${VERSION}-${TARGET}"
-BUNDLE_DIR="${TAURI_DIR}/target/release/bundle"
+# dev.sh sets CATAPULT_DEV_CONFIG to build a development bundle, which it signs and installs itself.
+BUNDLE_DIR="${TAURI_DIR}/target/${CATAPULT_DEV_CONFIG:-release}/bundle"
+DEV_ARGS=()
+if [ -n "${CATAPULT_DEV_CONFIG:-}" ]; then
+    DEV_ARGS=(--no-sign --config '{"bundle":{"createUpdaterArtifacts":false}}')
+    if [ "$CATAPULT_DEV_CONFIG" = "debug" ]; then
+        DEV_ARGS+=(--debug)
+    fi
+fi
 
 # Tauri stamps the bundle from tauri.conf.json, so the release version overrides it.
 tauri_build() {
     echo "📦 Running tauri build (${1})..."
-    catapult_tauri build --bundles "$1" --config "{\"version\":\"${VERSION}\"}"
+    catapult_tauri build --bundles "$1" --config "{\"version\":\"${VERSION}\"}" "${DEV_ARGS[@]}"
     echo ""
 }
 
@@ -116,6 +124,9 @@ build_macos() {
     ditto "$app_src" "$app_path"
     echo "✅ Copied .app to ${app_path}"
     echo ""
+    if [ -n "${CATAPULT_DEV_CONFIG:-}" ]; then
+        exit 0
+    fi
 
     # Tauri's own signing is incomplete, so the bundle is signed again inside out with Developer ID.
     if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
@@ -208,7 +219,7 @@ echo ""
 
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}" "${DIST_DIR}"
-rm -f "${DIST_DIR}/${BASENAME}".*
+[ -n "${CATAPULT_DEV_CONFIG:-}" ] || rm -f "${DIST_DIR}/${BASENAME}".*
 
 echo "📦 Installing dependencies..."
 catapult_install_dependencies

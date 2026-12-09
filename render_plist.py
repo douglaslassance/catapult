@@ -27,6 +27,21 @@ def xml_escape(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
+def sparkle_public_key(cfg: dict, kind: str) -> str:
+    """SPARKLE_PUBLIC_KEY when the plist gets a Sparkle feed, else "". Only a dev.sh build may go without it."""
+    if kind != "direct" or "sparkle" not in cfg:
+        return ""
+    public_key = os.environ.get("SPARKLE_PUBLIC_KEY", "")
+    if not public_key:
+        if not os.environ.get("CATAPULT_DEV_CONFIG"):
+            sys.exit("error: SPARKLE_PUBLIC_KEY is required when [sparkle] is set in catapult.toml")
+        print(
+            "⚠️  SPARKLE_PUBLIC_KEY is not set, so this development build has no update feed",
+            file=sys.stderr,
+        )
+    return public_key
+
+
 def env_values(cfg: dict) -> dict:
     """Info.plist keys taken from the environment, so a value like an API key
     reaches the built app without being committed. `[plist.env]` maps each key
@@ -106,11 +121,9 @@ def render_generated(cfg: dict, kind: str, version: str, build_number: str) -> s
             f"    <string>{xml_escape(str(v))}</string>",
         ]
 
-    if kind == "direct" and "sparkle" in cfg:
+    public_key = sparkle_public_key(cfg, kind)
+    if public_key:
         feed_url = cfg["sparkle"]["feed_url"]
-        public_key = os.environ.get("SPARKLE_PUBLIC_KEY", "")
-        if not public_key:
-            sys.exit("error: SPARKLE_PUBLIC_KEY is required when [sparkle] is set in catapult.toml")
         lines += [
             "    <key>SUFeedURL</key>",
             f"    <string>{xml_escape(feed_url)}</string>",
@@ -196,10 +209,8 @@ def inject(plist: dict, cfg: dict, kind: str, version: str, build_number: str) -
         if cfg.get("app", {}).get("category"):
             plist["LSApplicationCategoryType"] = cfg["app"]["category"]
 
-    if kind == "direct" and "sparkle" in cfg:
-        public_key = os.environ.get("SPARKLE_PUBLIC_KEY", "")
-        if not public_key:
-            sys.exit("error: SPARKLE_PUBLIC_KEY is required when [sparkle] is set in catapult.toml")
+    public_key = sparkle_public_key(cfg, kind)
+    if public_key:
         plist["SUFeedURL"] = cfg["sparkle"]["feed_url"]
         plist["SUPublicEDKey"] = public_key
 

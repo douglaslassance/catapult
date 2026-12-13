@@ -559,6 +559,8 @@ jobs:
     steps:
       # TestFlight's What to Test lists the commits since the previous tag.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # The default token reads only the calling repository, so private submodules need their own.
       - name: Check out submodules
@@ -572,7 +574,6 @@ jobs:
             auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
           fi
           git "${auth[@]}" submodule update --init --recursive
-          fetch-depth: 0
 
       - name: Resolve version
         id: ver
@@ -654,6 +655,8 @@ jobs:
     steps:
       # The release notes list the commits since the previous tag.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # The default token reads only the calling repository, so private submodules need their own.
       - name: Check out submodules
@@ -667,7 +670,6 @@ jobs:
             auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
           fi
           git "${auth[@]}" submodule update --init --recursive
-          fetch-depth: 0
 
       - name: Resolve version
         id: ver

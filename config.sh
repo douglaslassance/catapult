@@ -439,7 +439,7 @@ catapult_latest_tag() {
     fi
 }
 
-# A release's notes, the one text every channel publishes (GitHub, TestFlight,
+# A release's notes, the one text every channel but GitHub publishes (TestFlight,
 # Play, the Sparkle appcast and the Tauri updater): a "- subject" line per commit
 # since the previous tag, else the release's last 20, leaving out merges and
 # version bumps. Only commits touching notes.paths count, else testflight.paths,

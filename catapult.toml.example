@@ -185,7 +185,7 @@ non_exempt_encryption = false
 # [notes]                                  # what every channel's release notes cover
 # paths = ["ios", "Shared"]                # default app.path; relative to this file
 #
-# Every channel publishes the same notes, one line per commit subject since the
+# Every channel but GitHub publishes the same notes, one line per commit subject since the
 # previous tag (see catapult_release_notes in config.sh). Only commits touching
 # paths count, so CI, docs and other targets stay out of them. List any shared
 # code the app builds from beside its own folder.

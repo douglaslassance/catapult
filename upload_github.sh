@@ -1,6 +1,6 @@
 #!/bin/bash
 # upload_github.sh - Attach a release's artifacts to its GitHub release, creating the release from its tag if needed,
-# with the notes every channel publishes.
+# with empty notes, since the apps read a release's notes from its commits.
 # Uploads the files given, or every artifact this host built in dist/. The repository is [github] repository,
 # else GITHUB_REPOSITORY in Actions, else the one gh finds from the checkout. GH_TOKEN needs contents: write.
 #
@@ -56,10 +56,7 @@ echo ""
 if gh release view "$TAG" "${REPO_ARGS[@]}" >/dev/null 2>&1; then
     gh release upload "$TAG" "${FILES[@]}" --clobber "${REPO_ARGS[@]}"
 else
-    NOTES_FILE="$(mktemp "${TMPDIR:-/tmp}/catapult-notes.XXXXXX")"
-    trap 'rm -f "$NOTES_FILE"' EXIT
-    catapult_release_notes "$VERSION" >"$NOTES_FILE"
-    CREATE_ARGS=(--verify-tag --title "$VERSION" --notes-file "$NOTES_FILE")
+    CREATE_ARGS=(--verify-tag --title "$VERSION" --notes "")
     # A SemVer pre-release (1.2.0-rc.1) or a PEP 440 one (0.1.0.dev2, 1.0rc1).
     if [[ "$VERSION" == *-* ]] || echo "$VERSION" | grep -qiE '(alpha|beta|rc|pre|dev|a[0-9]|b[0-9])'; then
         CREATE_ARGS+=(--prerelease)

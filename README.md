@@ -322,8 +322,9 @@ and the build carries on.
 ### GitHub releases
 
 The `github` channel attaches the build to the GitHub release of the tag being
-released, creating the release (with the [release notes](#release-notes), and marked a pre-release
-for a version such as `1.2.0-rc.1`) when the tag has none. Locally,
+released, creating the release (with empty notes, and marked a pre-release for a version
+such as `1.2.0-rc.1`) when the tag has none. The apps read a release's notes
+from its commits rather than from the release. Locally,
 `./catapult/release.sh 1.2.3 --channels github` uploads what this host built
 with `gh`. In GitHub Actions every host builds first and the `github-release`
 job attaches all of it at once, so a release never shows one platform without
@@ -345,16 +346,16 @@ jobs:
 The release goes to the calling repository in CI, else to `[github] repository`
 or the repository `gh` finds from the checkout.
 
-A repository that builds its own artifacts can still publish through Catapult,
-for the same notes as every other release. A `catapult.toml` with only `[app]
+A repository that builds its own artifacts can still publish through Catapult.
+A `catapult.toml` with only `[app]
 name` and `slug`, and no `[build]`, is enough for
 `./catapult/upload_github.sh <version> <file>...`.
 
 ### Release notes
 
-Every channel publishes the same notes. The GitHub release, TestFlight's "What
-to Test", Google Play, the Sparkle appcast and the Tauri updater manifest all
-take them from `catapult_release_notes` in `config.sh`, so changing that one
+Every channel but GitHub publishes the same notes. TestFlight's "What to
+Test", Google Play, the Sparkle appcast and the Tauri updater manifest all take
+them from `catapult_release_notes` in `config.sh`, so changing that one
 function changes them everywhere. Today they list the subject of each commit
 since the previous tag (the release's last 20 without one), one `- ` line each,
 leaving out merges and version bumps. Play keeps the whole lines that fit its

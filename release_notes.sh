@@ -1,6 +1,6 @@
 #!/bin/bash
-# release_notes.sh - Print a release's notes as every channel publishes them: the GitHub release,
-# TestFlight's "What to Test", Google Play, the Sparkle appcast and the Tauri updater manifest.
+# release_notes.sh - Print a release's notes as every channel publishes them: TestFlight's "What to Test",
+# Google Play, the Sparkle appcast and the Tauri updater manifest.
 # They come from catapult_release_notes in config.sh, the one place to change them.
 #
 # Usage: release_notes.sh [version]

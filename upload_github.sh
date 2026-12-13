@@ -59,7 +59,8 @@ else
     trap 'rm -f "$NOTES_FILE"' EXIT
     catapult_release_notes "$VERSION" >"$NOTES_FILE"
     CREATE_ARGS=(--verify-tag --title "$VERSION" --notes-file "$NOTES_FILE")
-    if [[ "$VERSION" == *-* ]]; then
+    # A SemVer pre-release (1.2.0-rc.1) or a PEP 440 one (0.1.0.dev2, 1.0rc1).
+    if [[ "$VERSION" == *-* ]] || echo "$VERSION" | grep -qiE '(alpha|beta|rc|pre|dev|a[0-9]|b[0-9])'; then
         CREATE_ARGS+=(--prerelease)
     fi
     # --verify-tag fails on a tag that is not pushed, rather than tagging the default branch.

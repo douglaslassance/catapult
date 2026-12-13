@@ -115,9 +115,12 @@ if [ -n "${CATAPULT_HAS_SPARKLE:-}" ] && [ "$CATAPULT_BUILD_KIND" != "compose" ]
         APPCAST_DIR=$(mktemp -d /tmp/appcast_XXXXXX)
         APPCAST_FILE="${APPCAST_DIR}/${APPCAST_FILE_NAME}"
         cp "${DIST_DIR}/${DMG_FILE}" "$APPCAST_DIR/"
-        # generate_appcast embeds the notes it finds beside the DMG under the same name.
-        catapult_release_notes "$VERSION" >"${APPCAST_DIR}/${DMG_FILE%.dmg}.md"
-        [ -s "${APPCAST_DIR}/${DMG_FILE%.dmg}.md" ] || rm -f "${APPCAST_DIR}/${DMG_FILE%.dmg}.md"
+        # Every item links to sparkle.release_notes_url when set, else generate_appcast embeds the notes it finds beside the DMG under the same name.
+        NOTES_URL="${CATAPULT_SPARKLE_RELEASE_NOTES_URL:-}"
+        if [ -z "$NOTES_URL" ]; then
+            catapult_release_notes "$VERSION" >"${APPCAST_DIR}/${DMG_FILE%.dmg}.md"
+            [ -s "${APPCAST_DIR}/${DMG_FILE%.dmg}.md" ] || rm -f "${APPCAST_DIR}/${DMG_FILE%.dmg}.md"
+        fi
 
         # Starting from the published feed keeps its earlier items, unless it no longer parses.
         if aws s3 cp "s3://${S3_BUCKET_NAME}/${BUCKET_PREFIX}/${APPCAST_FILE_NAME}" "$APPCAST_FILE" \
@@ -159,9 +162,10 @@ if [ -n "${CATAPULT_HAS_SPARKLE:-}" ] && [ "$CATAPULT_BUILD_KIND" != "compose" ]
         DOWNLOAD_URL="${DOWNLOAD_URL_TEMPLATE//\{version\}/$VERSION}"
         DOWNLOAD_URL="${DOWNLOAD_URL//\{target\}/$TARGET}"
         "$CATAPULT_PYTHON" -c '
+import re
 import sys
 from xml.sax.saxutils import escape
-path, placeholder, url = sys.argv[1:]
+path, placeholder, url, notes_url = sys.argv[1:]
 with open(path, encoding="utf-8") as f:
     feed = f.read()
 if placeholder not in feed:
@@ -169,9 +173,20 @@ if placeholder not in feed:
 feed = feed.replace(placeholder, escape(url, {"\"": "&quot;"}))
 if "catapult.invalid" in feed:
     sys.exit("catapult: the appcast still points at catapult.invalid")
+
+def link(match):
+    item = re.sub(r"\s*<description\b.*?</description>", "", match.group(0), flags=re.S)
+    item = re.sub(r"\s*<sparkle:releaseNotesLink\b.*?</sparkle:releaseNotesLink>", "", item, flags=re.S)
+    indent = re.search(r"\n(\s*)</item>$", item)
+    inner = indent.group(1) + "    " if indent else ""
+    return re.sub(r"(\s*)</item>$", "\n" + inner + "<sparkle:releaseNotesLink>" + escape(notes_url) + "</sparkle:releaseNotesLink>\\1</item>", item)
+
+# Every item, earlier ones included, links to the notes instead of carrying them.
+if notes_url:
+    feed = re.sub(r"<item>.*?</item>", link, feed, flags=re.S)
 with open(path, "w", encoding="utf-8") as f:
     f.write(feed)
-' "$APPCAST_FILE" "$PLACEHOLDER_URL" "$DOWNLOAD_URL"
+' "$APPCAST_FILE" "$PLACEHOLDER_URL" "$DOWNLOAD_URL" "$NOTES_URL"
 
         echo "☁️  Uploading ${APPCAST_FILE_NAME}..."
         aws s3 cp "$APPCAST_FILE" \

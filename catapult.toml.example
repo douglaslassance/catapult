@@ -159,6 +159,8 @@ swift_target  = "App"                      # SPM target name; resource bundle is
 # wired in the app. Without that dependency the build script warns and skips
 # embedding — the [sparkle] section alone doesn't pull Sparkle in.
 feed_url = "https://example.com/myapp/myapp.xml"
+# Every appcast item links here instead of embedding the release's notes.
+# release_notes_url = "https://example.com/myapp/releases.md"
 
 [dmg]                                      # always on for direct builds, but lets you set the volume name
 volume_name = "MyApp"

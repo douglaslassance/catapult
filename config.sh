@@ -440,7 +440,7 @@ catapult_latest_tag() {
 }
 
 # A release's notes, the one text every channel but GitHub publishes (TestFlight,
-# Play, the Sparkle appcast and the Tauri updater): a "- subject" line per commit
+# Play, the Tauri updater and a Sparkle appcast with no release_notes_url): a "- subject" line per commit
 # since the previous tag, else the release's last 20, leaving out merges and
 # version bumps. Only commits touching notes.paths count, else testflight.paths,
 # else app.path, all relative to catapult.toml. Run it from the app root.

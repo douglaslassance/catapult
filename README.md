@@ -361,6 +361,10 @@ since the previous tag (the release's last 20 without one), one `- ` line each,
 leaving out merges and version bumps. Play keeps the whole lines that fit its
 500 characters.
 
+An appcast whose `[sparkle] release_notes_url` is set carries no notes. Every
+item, earlier ones included, links to that address instead, for a server that
+builds them when Sparkle asks. Served as `text/markdown`, they need Sparkle 2.9.
+
 Only commits touching `[notes] paths` count, else the app's path, so CI, docs
 and other targets stay out of them. List any shared code the app builds from
 beside its own folder. `./catapult/release_notes.sh 1.2.3` prints a release's
@@ -444,6 +448,7 @@ swift_target  = "App"                      # SPM target name (swift only)
 # Optional sections — presence enables the channel
 [sparkle]
 feed_url = "https://example.com/myapp/myapp.xml"
+release_notes_url = "https://example.com/myapp/releases.md"   # optional, linked instead of embedded
 
 [s3]
 bucket_prefix         = "myapp"

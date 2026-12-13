@@ -295,14 +295,11 @@ catapult_install_dependencies() {
     esac
 }
 
-# Writes <file>.sha256, with sha256sum where shasum is missing (Git Bash).
+# Writes <file>.sha256 naming the file alone, so `shasum -c` checks it beside its download.
 catapult_checksum() {
-    local file="$1"
-    if command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$file" >"${file}.sha256"
-    else
-        sha256sum "$file" >"${file}.sha256"
-    fi
+    local file="$1" sum=(sha256sum)
+    command -v shasum >/dev/null 2>&1 && sum=(shasum -a 256)
+    (cd "$(dirname "$file")" && "${sum[@]}" "$(basename "$file")") >"${file}.sha256"
     cat "${file}.sha256"
 }
 

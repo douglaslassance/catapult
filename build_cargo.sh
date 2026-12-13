@@ -239,7 +239,7 @@ build_windows() {
     # Git Bash would rewrite WiX's arguments as paths, so conversion is off and the paths are converted by hand.
     MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "${wix}/candle.exe" -nologo -arch "$arch" "${defines[@]}" \
         -out "$(cygpath -w "${work}/cargo.wixobj")" "$(cygpath -w "${SCRIPT_DIR}/wix/cargo.wxs")"
-    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "${wix}/light.exe" -nologo -ext WixUIExtension -cultures:en-us \
+    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "${wix}/light.exe" -nologo -spdb -ext WixUIExtension -cultures:en-us \
         -out "$(cygpath -w "${DIST_DIR}/${msi}")" "$(cygpath -w "${work}/cargo.wixobj")"
     echo ""
 

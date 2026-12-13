@@ -130,6 +130,8 @@ on:
 
 env:
   CATAPULT_TARGET: ${{ inputs.target }}
+  # The kache release the desktop builds compile through.
+  KACHE_RELEASE: 2.5.1
 
 jobs:
   build-s3:
@@ -292,6 +294,7 @@ jobs:
             echo "kind=${CATAPULT_BUILD_KIND:-swift}"
             echo "package_manager=${CATAPULT_BUILD_PACKAGE_MANAGER:-npm}"
             echo "linux_packages=${CATAPULT_BUILD_LINUX_PACKAGES:-}"
+            echo "cache_bucket=${CATAPULT_CACHE_BUCKET:-}"
             echo "dist=${CATAPULT_APP_PATH:+$CATAPULT_APP_PATH/}dist"
           } >>"$GITHUB_OUTPUT"
 
@@ -311,6 +314,28 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         if: steps.cfg.outputs.kind == 'tauri' || steps.cfg.outputs.kind == 'cargo'
+
+      - name: Set up the build cache
+        id: kache
+        if: (steps.cfg.outputs.kind == 'tauri' || steps.cfg.outputs.kind == 'cargo') && steps.cfg.outputs.cache_bucket != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          S3_ACCOUNT_ID: ${{ secrets.S3_ACCOUNT_ID }}
+        run: ./catapult/r2_credentials.sh
+
+      # Every app shares the compiled crates, and each keeps its own prefetch manifest per runner.
+      - uses: kunobi-ninja/kache-action@v1
+        if: steps.kache.outputs.access-key-id != ''
+        with:
+          version: ${{ env.KACHE_RELEASE }}
+          s3-bucket: ${{ steps.cfg.outputs.cache_bucket }}
+          s3-prefix: kache/main
+          s3-endpoint: ${{ steps.kache.outputs.endpoint }}
+          s3-region: auto
+          s3-access-key-id: ${{ steps.kache.outputs.access-key-id }}
+          s3-secret-access-key: ${{ steps.kache.outputs.secret-access-key }}
+          manifest-key: ${{ github.event.repository.name }}-release-${{ runner.os }}
+          pr-comment: false
 
       - uses: oven-sh/setup-bun@v2
         if: steps.cfg.outputs.kind == 'tauri' && steps.cfg.outputs.package_manager == 'bun'

@@ -176,6 +176,9 @@ cask_name = "myapp"
 # [github]                                 # attach builds to the tag's GitHub release, with --channels github
 # repository = "example/myapp"             # default: the CI repository, else the checkout's
 
+# [cache]                                  # a Tauri or Cargo desktop release keeps its compiles in R2 with kache
+# bucket = "example"                       # under kache/, signed in with CLOUDFLARE_API_TOKEN and S3_ACCOUNT_ID
+
 [appstore]                                 # build .pkg + upload to App Store Connect
 non_exempt_encryption = false
 

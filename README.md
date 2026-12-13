@@ -312,6 +312,13 @@ base64 `.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
 A desktop app that needs more Linux packages than Tauri's lists them as
 `build.linux_packages`, and the Linux leg installs them with apt.
 
+A Tauri or Cargo desktop app with `cache.bucket` keeps its compiles in that R2
+bucket, under `kache/`, through [kache](https://github.com/kunobi-ninja/kache).
+Its next release, and every other app's, reuses the crates it compiled on the
+same runner. The legs run the kache release `KACHE_RELEASE` names and sign in
+with `CLOUDFLARE_API_TOKEN` and `S3_ACCOUNT_ID`. Without them the cache is off
+and the build carries on.
+
 ### GitHub releases
 
 The `github` channel attaches the build to the GitHub release of the tag being
@@ -421,6 +428,9 @@ cask_name = "myapp"
 [github]
 repository = "example/myapp"               # optional, else the CI repository or the checkout's
 
+[cache]
+bucket = "example"                         # a Rust desktop app's R2 build cache, under kache/
+
 [appstore]
 non_exempt_encryption = false
 
@@ -451,6 +461,7 @@ full annotated schema, including optional overrides.
 | play (CI) | `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | upload key (base64 .jks), written to `keystore.properties` |
 | s3 (desktop on Windows) | `WINDOWS_CERTIFICATE`, `WINDOWS_CERTIFICATE_PASSWORD` | optional: Authenticode certificate (base64 .pfx) that signs the MSI |
 | s3 (Tauri) | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | updater signing key, needed on every host |
+| cache (CI) | `CLOUDFLARE_API_TOKEN`, `S3_ACCOUNT_ID` | a token with R2 access, and the account of `cache.bucket` |
 
 For local builds: `APPSTORE_CERT` / `INSTALLER_CERT` / provisioning profile
 should already be in your keychain and `~/Library/MobileDevice/Provisioning Profiles/`.

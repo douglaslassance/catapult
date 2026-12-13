@@ -62,167 +62,172 @@ fi
 cd "$CATAPULT_APP_ROOT"
 export CATAPULT_APP_ROOT CATAPULT_CONFIG CATAPULT_TARGET
 
-# Required for any kind/platform. On Android, bundle_id is the applicationId.
+# Required for any config.
 : "${CATAPULT_APP_NAME:?app.name required in catapult.toml}"
 : "${CATAPULT_APP_SLUG:?app.slug required in catapult.toml}"
-: "${CATAPULT_APP_BUNDLE_ID:?app.bundle_id required in catapult.toml}"
 
-# Build kind: "swift" (default), "tauri", "cargo", "xcodeproj", "gradle", or "compose"
-CATAPULT_BUILD_KIND="${CATAPULT_BUILD_KIND:-swift}"
-case "$CATAPULT_BUILD_KIND" in
-    swift | tauri | cargo | xcodeproj | gradle | compose) ;;
-    *)
-        echo "❌ catapult: build.kind must be 'swift', 'tauri', 'cargo', 'xcodeproj', 'gradle', or 'compose' (got '$CATAPULT_BUILD_KIND')" >&2
-        exit 1
-        ;;
-esac
+# A config without [build] only publishes (release notes, GitHub releases), so nothing below applies to it.
+if [ -n "${CATAPULT_HAS_BUILD:-}" ]; then
+    # On Android, bundle_id is the applicationId.
+    : "${CATAPULT_APP_BUNDLE_ID:?app.bundle_id required in catapult.toml}"
 
-# Compose apps build on macOS, Windows and Linux alike, so their platform is "desktop".
-if [ "$CATAPULT_BUILD_KIND" = "compose" ] && [ -z "${CATAPULT_BUILD_PLATFORMS:-}" ]; then
-    CATAPULT_BUILD_PLATFORM="${CATAPULT_BUILD_PLATFORM:-desktop}"
-fi
-
-# Platforms: "macos" (default), "ios", or "android". `platform` names one;
-# `platforms` lists several that release together under one version, such as a
-# Tauri mobile app on iOS and Android. A script that serves one platform sets
-# CATAPULT_PLATFORM before sourcing this file, which selects it from the list.
-CATAPULT_BUILD_PLATFORMS="${CATAPULT_BUILD_PLATFORMS:-${CATAPULT_BUILD_PLATFORM:-macos}}"
-for p in $CATAPULT_BUILD_PLATFORMS; do
-    case "$p" in
-        macos | ios | android | desktop) ;;
+    # Build kind: "swift" (default), "tauri", "cargo", "xcodeproj", "gradle", or "compose"
+    CATAPULT_BUILD_KIND="${CATAPULT_BUILD_KIND:-swift}"
+    case "$CATAPULT_BUILD_KIND" in
+        swift | tauri | cargo | xcodeproj | gradle | compose) ;;
         *)
-            echo "❌ catapult: build.platform must be 'macos', 'ios', 'android', or 'desktop' (got '$p')" >&2
+            echo "❌ catapult: build.kind must be 'swift', 'tauri', 'cargo', 'xcodeproj', 'gradle', or 'compose' (got '$CATAPULT_BUILD_KIND')" >&2
             exit 1
             ;;
     esac
-done
-if [ -n "${CATAPULT_PLATFORM:-}" ]; then
-    case " $CATAPULT_BUILD_PLATFORMS " in
-        *" $CATAPULT_PLATFORM "*) CATAPULT_BUILD_PLATFORM="$CATAPULT_PLATFORM" ;;
-        *)
-            echo "❌ catapult: this app does not ship on '$CATAPULT_PLATFORM' (build.platforms: $CATAPULT_BUILD_PLATFORMS)" >&2
-            exit 1
-            ;;
-    esac
-else
-    CATAPULT_BUILD_PLATFORM="${CATAPULT_BUILD_PLATFORMS%% *}"
-fi
 
-# iOS builds go through Xcode, either a project of the app's own or the one
-# Tauri generates, and ship only via the appstore channel. Android builds go
-# through Gradle, the same way, and ship only via the play channel.
-if [ "$CATAPULT_BUILD_PLATFORM" = "ios" ] && [ "$CATAPULT_BUILD_KIND" != "xcodeproj" ] && [ "$CATAPULT_BUILD_KIND" != "tauri" ]; then
-    echo "❌ catapult: build.platform = 'ios' requires build.kind = 'xcodeproj' or 'tauri'" >&2
-    exit 1
-fi
-if [ "$CATAPULT_BUILD_PLATFORM" = "android" ] && [ "$CATAPULT_BUILD_KIND" != "gradle" ] && [ "$CATAPULT_BUILD_KIND" != "tauri" ]; then
-    echo "❌ catapult: build.platform = 'android' requires build.kind = 'gradle' or 'tauri'" >&2
-    exit 1
-fi
-if [ "$CATAPULT_BUILD_KIND" = "gradle" ] && [ "$CATAPULT_BUILD_PLATFORM" != "android" ]; then
-    echo "❌ catapult: build.kind = 'gradle' requires build.platform = 'android'" >&2
-    exit 1
-fi
-# Desktop builds run once per host (macOS, Windows and Linux). Compose always does, Tauri and Cargo opt in.
-case "$CATAPULT_BUILD_PLATFORM/$CATAPULT_BUILD_KIND" in
-    desktop/compose | desktop/tauri | desktop/cargo) ;;
-    desktop/*)
-        echo "❌ catapult: build.platform = 'desktop' requires build.kind = 'compose', 'tauri' or 'cargo'" >&2
-        exit 1
-        ;;
-esac
-if [ "$CATAPULT_BUILD_KIND" = "compose" ] && [ "$CATAPULT_BUILD_PLATFORM" != "desktop" ]; then
-    echo "❌ catapult: build.kind = 'compose' requires build.platform = 'desktop'" >&2
-    exit 1
-fi
-if [ "$CATAPULT_BUILD_KIND" = "cargo" ] && [ "$CATAPULT_BUILD_PLATFORM" != "macos" ] && [ "$CATAPULT_BUILD_PLATFORM" != "desktop" ]; then
-    echo "❌ catapult: build.kind = 'cargo' requires build.platform = 'macos' or 'desktop'" >&2
-    exit 1
-fi
-
-# Apple signing identities are derived from these, so only Apple targets need them (a desktop build is one on a Mac).
-if [ "$CATAPULT_BUILD_PLATFORM" != "android" ] && { [ "$CATAPULT_BUILD_PLATFORM" != "desktop" ] || [ "$CATAPULT_HOST_OS" = "macos" ]; }; then
-    : "${CATAPULT_APP_TEAM_ID:?app.team_id required in catapult.toml}"
-    : "${CATAPULT_APP_DEVELOPER:?app.developer required in catapult.toml}"
-fi
-
-# macOS SPM/Tauri required fields. The Xcode project supplies these itself for
-# xcodeproj builds and Tauri mobile builds, so they're only required for the
-# hand-assembled macOS kinds.
-if [ "$CATAPULT_BUILD_PLATFORM" = "macos" ] && { [ "$CATAPULT_BUILD_KIND" = "swift" ] || [ "$CATAPULT_BUILD_KIND" = "tauri" ]; }; then
-    : "${CATAPULT_APP_MIN_MACOS:?app.min_macos required in catapult.toml}"
-    : "${CATAPULT_BUILD_ARCH:?build.arch required in catapult.toml}"
-    : "${CATAPULT_BUILD_TARGET_TRIPLE:?build.target_triple required in catapult.toml}"
-fi
-
-# Cargo builds for the target triple alone, so it needs no arch. A desktop build derives it from the host below.
-if [ "$CATAPULT_BUILD_KIND" = "cargo" ] && [ "$CATAPULT_BUILD_PLATFORM" = "macos" ]; then
-    : "${CATAPULT_APP_MIN_MACOS:?app.min_macos required in catapult.toml}"
-    : "${CATAPULT_BUILD_TARGET_TRIPLE:?build.target_triple required in catapult.toml}"
-fi
-
-# Swift-only required fields
-if [ "$CATAPULT_BUILD_KIND" = "swift" ]; then
-    : "${CATAPULT_BUILD_SWIFT_TARGET:?build.swift_target required for swift builds}"
-fi
-
-# Tauri-only fields
-if [ "$CATAPULT_BUILD_KIND" = "tauri" ]; then
-    CATAPULT_BUILD_PACKAGE_MANAGER="${CATAPULT_BUILD_PACKAGE_MANAGER:-npm}"
-    CATAPULT_BUILD_TAURI_DIR="${CATAPULT_BUILD_TAURI_DIR:-src-tauri}"
-    CATAPULT_BUILD_FRONTEND_BUILD="${CATAPULT_BUILD_FRONTEND_BUILD:-${CATAPULT_BUILD_PACKAGE_MANAGER} run build}"
-    case "$CATAPULT_BUILD_PACKAGE_MANAGER" in
-        npm | pnpm | bun | yarn) ;;
-        *)
-            echo "❌ catapult: build.package_manager must be npm/pnpm/bun/yarn" >&2
-            exit 1
-            ;;
-    esac
-    # The Gradle project `tauri android init` generates writes a universal bundle here.
-    if [ "$CATAPULT_BUILD_PLATFORM" = "android" ]; then
-        CATAPULT_BUILD_BUNDLE="${CATAPULT_BUILD_BUNDLE:-${CATAPULT_BUILD_TAURI_DIR}/gen/android/app/build/outputs/bundle/universalRelease/app-universal-release.aab}"
-        export CATAPULT_BUILD_BUNDLE
+    # Compose apps build on macOS, Windows and Linux alike, so their platform is "desktop".
+    if [ "$CATAPULT_BUILD_KIND" = "compose" ] && [ -z "${CATAPULT_BUILD_PLATFORMS:-}" ]; then
+        CATAPULT_BUILD_PLATFORM="${CATAPULT_BUILD_PLATFORM:-desktop}"
     fi
-fi
 
-# xcodeproj fields (iOS today). Drives `xcodebuild archive` / `-exportArchive`.
-if [ "$CATAPULT_BUILD_KIND" = "xcodeproj" ]; then
-    : "${CATAPULT_BUILD_SCHEME:?build.scheme required for xcodeproj builds}"
-    if [ -z "${CATAPULT_BUILD_PROJECT:-}" ] && [ -z "${CATAPULT_BUILD_WORKSPACE:-}" ]; then
-        echo "❌ catapult: build.project or build.workspace required for xcodeproj builds" >&2
-        exit 1
-    fi
-    CATAPULT_BUILD_CONFIGURATION="${CATAPULT_BUILD_CONFIGURATION:-Release}"
-fi
-
-# gradle fields (Android). Drives `./gradlew :<module>:<task>`; the app's own
-# Gradle config owns signing, so a release build must come out signed.
-if [ "$CATAPULT_BUILD_KIND" = "gradle" ]; then
-    CATAPULT_BUILD_MODULE="${CATAPULT_BUILD_MODULE:-app}"
-    CATAPULT_BUILD_TASK="${CATAPULT_BUILD_TASK:-bundleRelease}"
-    CATAPULT_BUILD_BUNDLE="${CATAPULT_BUILD_BUNDLE:-${CATAPULT_BUILD_MODULE}/build/outputs/bundle/release/${CATAPULT_BUILD_MODULE}-release.aab}"
-    export CATAPULT_BUILD_MODULE CATAPULT_BUILD_TASK CATAPULT_BUILD_BUNDLE
-fi
-
-# Desktop fields. Neither jpackage nor a Tauri bundle cross-builds, so the target triple names the host unless set.
-if [ "$CATAPULT_BUILD_PLATFORM" = "desktop" ]; then
-    if [ "$CATAPULT_HOST_OS" = "macos" ]; then
-        : "${CATAPULT_APP_MIN_MACOS:?app.min_macos required in catapult.toml}"
-    fi
-    if [ -z "${CATAPULT_BUILD_TARGET_TRIPLE:-}" ]; then
-        case "${CATAPULT_HOST_OS}/$(uname -m)" in
-            macos/arm64) CATAPULT_BUILD_TARGET_TRIPLE="aarch64-apple-darwin" ;;
-            macos/x86_64) CATAPULT_BUILD_TARGET_TRIPLE="x86_64-apple-darwin" ;;
-            linux/x86_64) CATAPULT_BUILD_TARGET_TRIPLE="x86_64-unknown-linux-gnu" ;;
-            linux/aarch64) CATAPULT_BUILD_TARGET_TRIPLE="aarch64-unknown-linux-gnu" ;;
-            windows/x86_64) CATAPULT_BUILD_TARGET_TRIPLE="x86_64-pc-windows-msvc" ;;
+    # Platforms: "macos" (default), "ios", or "android". `platform` names one;
+    # `platforms` lists several that release together under one version, such as a
+    # Tauri mobile app on iOS and Android. A script that serves one platform sets
+    # CATAPULT_PLATFORM before sourcing this file, which selects it from the list.
+    CATAPULT_BUILD_PLATFORMS="${CATAPULT_BUILD_PLATFORMS:-${CATAPULT_BUILD_PLATFORM:-macos}}"
+    for p in $CATAPULT_BUILD_PLATFORMS; do
+        case "$p" in
+            macos | ios | android | desktop) ;;
             *)
-                echo "❌ catapult: cannot derive build.target_triple on $(uname -s) $(uname -m); set it in catapult.toml" >&2
+                echo "❌ catapult: build.platform must be 'macos', 'ios', 'android', or 'desktop' (got '$p')" >&2
                 exit 1
                 ;;
         esac
+    done
+    if [ -n "${CATAPULT_PLATFORM:-}" ]; then
+        case " $CATAPULT_BUILD_PLATFORMS " in
+            *" $CATAPULT_PLATFORM "*) CATAPULT_BUILD_PLATFORM="$CATAPULT_PLATFORM" ;;
+            *)
+                echo "❌ catapult: this app does not ship on '$CATAPULT_PLATFORM' (build.platforms: $CATAPULT_BUILD_PLATFORMS)" >&2
+                exit 1
+                ;;
+        esac
+    else
+        CATAPULT_BUILD_PLATFORM="${CATAPULT_BUILD_PLATFORMS%% *}"
     fi
-    export CATAPULT_BUILD_TARGET_TRIPLE
+
+    # iOS builds go through Xcode, either a project of the app's own or the one
+    # Tauri generates, and ship only via the appstore channel. Android builds go
+    # through Gradle, the same way, and ship only via the play channel.
+    if [ "$CATAPULT_BUILD_PLATFORM" = "ios" ] && [ "$CATAPULT_BUILD_KIND" != "xcodeproj" ] && [ "$CATAPULT_BUILD_KIND" != "tauri" ]; then
+        echo "❌ catapult: build.platform = 'ios' requires build.kind = 'xcodeproj' or 'tauri'" >&2
+        exit 1
+    fi
+    if [ "$CATAPULT_BUILD_PLATFORM" = "android" ] && [ "$CATAPULT_BUILD_KIND" != "gradle" ] && [ "$CATAPULT_BUILD_KIND" != "tauri" ]; then
+        echo "❌ catapult: build.platform = 'android' requires build.kind = 'gradle' or 'tauri'" >&2
+        exit 1
+    fi
+    if [ "$CATAPULT_BUILD_KIND" = "gradle" ] && [ "$CATAPULT_BUILD_PLATFORM" != "android" ]; then
+        echo "❌ catapult: build.kind = 'gradle' requires build.platform = 'android'" >&2
+        exit 1
+    fi
+    # Desktop builds run once per host (macOS, Windows and Linux). Compose always does, Tauri and Cargo opt in.
+    case "$CATAPULT_BUILD_PLATFORM/$CATAPULT_BUILD_KIND" in
+        desktop/compose | desktop/tauri | desktop/cargo) ;;
+        desktop/*)
+            echo "❌ catapult: build.platform = 'desktop' requires build.kind = 'compose', 'tauri' or 'cargo'" >&2
+            exit 1
+            ;;
+    esac
+    if [ "$CATAPULT_BUILD_KIND" = "compose" ] && [ "$CATAPULT_BUILD_PLATFORM" != "desktop" ]; then
+        echo "❌ catapult: build.kind = 'compose' requires build.platform = 'desktop'" >&2
+        exit 1
+    fi
+    if [ "$CATAPULT_BUILD_KIND" = "cargo" ] && [ "$CATAPULT_BUILD_PLATFORM" != "macos" ] && [ "$CATAPULT_BUILD_PLATFORM" != "desktop" ]; then
+        echo "❌ catapult: build.kind = 'cargo' requires build.platform = 'macos' or 'desktop'" >&2
+        exit 1
+    fi
+
+    # Apple signing identities are derived from these, so only Apple targets need them (a desktop build is one on a Mac).
+    if [ "$CATAPULT_BUILD_PLATFORM" != "android" ] && { [ "$CATAPULT_BUILD_PLATFORM" != "desktop" ] || [ "$CATAPULT_HOST_OS" = "macos" ]; }; then
+        : "${CATAPULT_APP_TEAM_ID:?app.team_id required in catapult.toml}"
+        : "${CATAPULT_APP_DEVELOPER:?app.developer required in catapult.toml}"
+    fi
+
+    # macOS SPM/Tauri required fields. The Xcode project supplies these itself for
+    # xcodeproj builds and Tauri mobile builds, so they're only required for the
+    # hand-assembled macOS kinds.
+    if [ "$CATAPULT_BUILD_PLATFORM" = "macos" ] && { [ "$CATAPULT_BUILD_KIND" = "swift" ] || [ "$CATAPULT_BUILD_KIND" = "tauri" ]; }; then
+        : "${CATAPULT_APP_MIN_MACOS:?app.min_macos required in catapult.toml}"
+        : "${CATAPULT_BUILD_ARCH:?build.arch required in catapult.toml}"
+        : "${CATAPULT_BUILD_TARGET_TRIPLE:?build.target_triple required in catapult.toml}"
+    fi
+
+    # Cargo builds for the target triple alone, so it needs no arch. A desktop build derives it from the host below.
+    if [ "$CATAPULT_BUILD_KIND" = "cargo" ] && [ "$CATAPULT_BUILD_PLATFORM" = "macos" ]; then
+        : "${CATAPULT_APP_MIN_MACOS:?app.min_macos required in catapult.toml}"
+        : "${CATAPULT_BUILD_TARGET_TRIPLE:?build.target_triple required in catapult.toml}"
+    fi
+
+    # Swift-only required fields
+    if [ "$CATAPULT_BUILD_KIND" = "swift" ]; then
+        : "${CATAPULT_BUILD_SWIFT_TARGET:?build.swift_target required for swift builds}"
+    fi
+
+    # Tauri-only fields
+    if [ "$CATAPULT_BUILD_KIND" = "tauri" ]; then
+        CATAPULT_BUILD_PACKAGE_MANAGER="${CATAPULT_BUILD_PACKAGE_MANAGER:-npm}"
+        CATAPULT_BUILD_TAURI_DIR="${CATAPULT_BUILD_TAURI_DIR:-src-tauri}"
+        CATAPULT_BUILD_FRONTEND_BUILD="${CATAPULT_BUILD_FRONTEND_BUILD:-${CATAPULT_BUILD_PACKAGE_MANAGER} run build}"
+        case "$CATAPULT_BUILD_PACKAGE_MANAGER" in
+            npm | pnpm | bun | yarn) ;;
+            *)
+                echo "❌ catapult: build.package_manager must be npm/pnpm/bun/yarn" >&2
+                exit 1
+                ;;
+        esac
+        # The Gradle project `tauri android init` generates writes a universal bundle here.
+        if [ "$CATAPULT_BUILD_PLATFORM" = "android" ]; then
+            CATAPULT_BUILD_BUNDLE="${CATAPULT_BUILD_BUNDLE:-${CATAPULT_BUILD_TAURI_DIR}/gen/android/app/build/outputs/bundle/universalRelease/app-universal-release.aab}"
+            export CATAPULT_BUILD_BUNDLE
+        fi
+    fi
+
+    # xcodeproj fields (iOS today). Drives `xcodebuild archive` / `-exportArchive`.
+    if [ "$CATAPULT_BUILD_KIND" = "xcodeproj" ]; then
+        : "${CATAPULT_BUILD_SCHEME:?build.scheme required for xcodeproj builds}"
+        if [ -z "${CATAPULT_BUILD_PROJECT:-}" ] && [ -z "${CATAPULT_BUILD_WORKSPACE:-}" ]; then
+            echo "❌ catapult: build.project or build.workspace required for xcodeproj builds" >&2
+            exit 1
+        fi
+        CATAPULT_BUILD_CONFIGURATION="${CATAPULT_BUILD_CONFIGURATION:-Release}"
+    fi
+
+    # gradle fields (Android). Drives `./gradlew :<module>:<task>`; the app's own
+    # Gradle config owns signing, so a release build must come out signed.
+    if [ "$CATAPULT_BUILD_KIND" = "gradle" ]; then
+        CATAPULT_BUILD_MODULE="${CATAPULT_BUILD_MODULE:-app}"
+        CATAPULT_BUILD_TASK="${CATAPULT_BUILD_TASK:-bundleRelease}"
+        CATAPULT_BUILD_BUNDLE="${CATAPULT_BUILD_BUNDLE:-${CATAPULT_BUILD_MODULE}/build/outputs/bundle/release/${CATAPULT_BUILD_MODULE}-release.aab}"
+        export CATAPULT_BUILD_MODULE CATAPULT_BUILD_TASK CATAPULT_BUILD_BUNDLE
+    fi
+
+    # Desktop fields. Neither jpackage nor a Tauri bundle cross-builds, so the target triple names the host unless set.
+    if [ "$CATAPULT_BUILD_PLATFORM" = "desktop" ]; then
+        if [ "$CATAPULT_HOST_OS" = "macos" ]; then
+            : "${CATAPULT_APP_MIN_MACOS:?app.min_macos required in catapult.toml}"
+        fi
+        if [ -z "${CATAPULT_BUILD_TARGET_TRIPLE:-}" ]; then
+            case "${CATAPULT_HOST_OS}/$(uname -m)" in
+                macos/arm64) CATAPULT_BUILD_TARGET_TRIPLE="aarch64-apple-darwin" ;;
+                macos/x86_64) CATAPULT_BUILD_TARGET_TRIPLE="x86_64-apple-darwin" ;;
+                linux/x86_64) CATAPULT_BUILD_TARGET_TRIPLE="x86_64-unknown-linux-gnu" ;;
+                linux/aarch64) CATAPULT_BUILD_TARGET_TRIPLE="aarch64-unknown-linux-gnu" ;;
+                windows/x86_64) CATAPULT_BUILD_TARGET_TRIPLE="x86_64-pc-windows-msvc" ;;
+                *)
+                    echo "❌ catapult: cannot derive build.target_triple on $(uname -s) $(uname -m); set it in catapult.toml" >&2
+                    exit 1
+                    ;;
+            esac
+        fi
+        export CATAPULT_BUILD_TARGET_TRIPLE
+    fi
 fi
 
 # compose fields

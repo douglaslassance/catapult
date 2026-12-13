@@ -343,6 +343,11 @@ jobs:
 The release goes to the calling repository in CI, else to `[github] repository`
 or the repository `gh` finds from the checkout.
 
+A repository that builds its own artifacts can still publish through Catapult,
+for the same notes as every other release. A `catapult.toml` with only `[app]
+name` and `slug`, and no `[build]`, is enough for
+`./catapult/upload_github.sh <version> <file>...`.
+
 ### Release notes
 
 Every channel publishes the same notes. The GitHub release, TestFlight's "What

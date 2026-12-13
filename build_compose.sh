@@ -181,7 +181,7 @@ build_windows() {
     echo ""
 
     if [ -n "${WINDOWS_CERTIFICATE:-}" ] && [ -n "${WINDOWS_CERTIFICATE_PASSWORD:-}" ]; then
-        catapult_sign_msi "${DIST_DIR}/${msi}"
+        catapult_sign_windows "${DIST_DIR}/${msi}"
     else
         echo "⚠️  Authenticode signing skipped (WINDOWS_CERTIFICATE not set)"
         echo ""

@@ -11,11 +11,12 @@ homepage    = "https://example.com/myapp"
 description = "Short tagline"              # used in Homebrew cask `desc`
 category    = "public.app-category.productivity"
 min_macos   = "13.0"
+# publisher  = "Example"                    # the MSI's manufacturer, else bundle_id's second part, as Tauri has it
 # tag_prefix = "desktop-"                   # only tags with this prefix are releases
 # path       = "desktop"                    # app folder beside catapult.toml; for [targets], see README
 
 [build]
-kind          = "swift"                    # "swift" (default) or "tauri"
+kind          = "swift"                    # "swift" (default), "tauri" or "cargo"
 arch          = "arm64"                    # passed to `swift build --arch`
 target_triple = "aarch64-apple-darwin"     # used in DMG filename + URLs
 swift_target  = "App"                      # SPM target name; resource bundle is "${name}_${swift_target}.bundle"
@@ -28,6 +29,12 @@ swift_target  = "App"                      # SPM target name; resource bundle is
 # entitlements_appstore = "${name}-appstore.entitlements"
 # app_intents           = true             # write Metadata.appintents, which Siri and Shortcuts read (swift only)
 # provisioning_profile  = "${name}.provisionprofile"   # filename in ~/Library/MobileDevice/Provisioning Profiles/
+
+# For kind = "cargo", instead of arch and swift_target use:
+# executable          = "myapp"            # the binary cargo builds, which goes in the .app
+# package             = "myapp"            # optional, passed to `cargo build --package`
+# platform            = "desktop"          # also Windows and Linux, without target_triple
+# windows_icon        = "icons/icon.ico"   # the MSI's icon and its shortcuts'
 
 # For kind = "tauri", instead of swift_target use:
 # package_manager     = "bun"              # "bun", "pnpm", "yarn", or "npm"

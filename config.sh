@@ -67,12 +67,12 @@ export CATAPULT_APP_ROOT CATAPULT_CONFIG CATAPULT_TARGET
 : "${CATAPULT_APP_SLUG:?app.slug required in catapult.toml}"
 : "${CATAPULT_APP_BUNDLE_ID:?app.bundle_id required in catapult.toml}"
 
-# Build kind: "swift" (default), "tauri", "xcodeproj", "gradle", or "compose"
+# Build kind: "swift" (default), "tauri", "cargo", "xcodeproj", "gradle", or "compose"
 CATAPULT_BUILD_KIND="${CATAPULT_BUILD_KIND:-swift}"
 case "$CATAPULT_BUILD_KIND" in
-    swift | tauri | xcodeproj | gradle | compose) ;;
+    swift | tauri | cargo | xcodeproj | gradle | compose) ;;
     *)
-        echo "❌ catapult: build.kind must be 'swift', 'tauri', 'xcodeproj', 'gradle', or 'compose' (got '$CATAPULT_BUILD_KIND')" >&2
+        echo "❌ catapult: build.kind must be 'swift', 'tauri', 'cargo', 'xcodeproj', 'gradle', or 'compose' (got '$CATAPULT_BUILD_KIND')" >&2
         exit 1
         ;;
 esac
@@ -123,13 +123,20 @@ if [ "$CATAPULT_BUILD_KIND" = "gradle" ] && [ "$CATAPULT_BUILD_PLATFORM" != "and
     echo "❌ catapult: build.kind = 'gradle' requires build.platform = 'android'" >&2
     exit 1
 fi
-# Desktop builds run once per host (macOS, Windows and Linux). Compose always does, Tauri opts in.
-if [ "$CATAPULT_BUILD_PLATFORM" = "desktop" ] && [ "$CATAPULT_BUILD_KIND" != "compose" ] && [ "$CATAPULT_BUILD_KIND" != "tauri" ]; then
-    echo "❌ catapult: build.platform = 'desktop' requires build.kind = 'compose' or 'tauri'" >&2
-    exit 1
-fi
+# Desktop builds run once per host (macOS, Windows and Linux). Compose always does, Tauri and Cargo opt in.
+case "$CATAPULT_BUILD_PLATFORM/$CATAPULT_BUILD_KIND" in
+    desktop/compose | desktop/tauri | desktop/cargo) ;;
+    desktop/*)
+        echo "❌ catapult: build.platform = 'desktop' requires build.kind = 'compose', 'tauri' or 'cargo'" >&2
+        exit 1
+        ;;
+esac
 if [ "$CATAPULT_BUILD_KIND" = "compose" ] && [ "$CATAPULT_BUILD_PLATFORM" != "desktop" ]; then
     echo "❌ catapult: build.kind = 'compose' requires build.platform = 'desktop'" >&2
+    exit 1
+fi
+if [ "$CATAPULT_BUILD_KIND" = "cargo" ] && [ "$CATAPULT_BUILD_PLATFORM" != "macos" ] && [ "$CATAPULT_BUILD_PLATFORM" != "desktop" ]; then
+    echo "❌ catapult: build.kind = 'cargo' requires build.platform = 'macos' or 'desktop'" >&2
     exit 1
 fi
 
@@ -145,6 +152,12 @@ fi
 if [ "$CATAPULT_BUILD_PLATFORM" = "macos" ] && { [ "$CATAPULT_BUILD_KIND" = "swift" ] || [ "$CATAPULT_BUILD_KIND" = "tauri" ]; }; then
     : "${CATAPULT_APP_MIN_MACOS:?app.min_macos required in catapult.toml}"
     : "${CATAPULT_BUILD_ARCH:?build.arch required in catapult.toml}"
+    : "${CATAPULT_BUILD_TARGET_TRIPLE:?build.target_triple required in catapult.toml}"
+fi
+
+# Cargo builds for the target triple alone, so it needs no arch. A desktop build derives it from the host below.
+if [ "$CATAPULT_BUILD_KIND" = "cargo" ] && [ "$CATAPULT_BUILD_PLATFORM" = "macos" ]; then
+    : "${CATAPULT_APP_MIN_MACOS:?app.min_macos required in catapult.toml}"
     : "${CATAPULT_BUILD_TARGET_TRIPLE:?build.target_triple required in catapult.toml}"
 fi
 
@@ -261,6 +274,7 @@ export CATAPULT_BUILD_ICON CATAPULT_BUILD_ASSETS
 export CATAPULT_BUILD_ICON_COMMAND
 export CATAPULT_BUILD_ENTITLEMENTS_DIRECT CATAPULT_BUILD_ENTITLEMENTS_APPSTORE
 export CATAPULT_BUILD_PACKAGE_MANAGER CATAPULT_BUILD_TAURI_DIR CATAPULT_BUILD_FRONTEND_BUILD
+export CATAPULT_BUILD_PACKAGE
 
 # Runs the app's Tauri CLI through its package manager.
 catapult_tauri() {
@@ -386,10 +400,10 @@ catapult_find_signtool() {
     fi
 }
 
-# Authenticode signs an MSI with WINDOWS_CERTIFICATE (a base64 .pfx) and its password.
-catapult_sign_msi() {
-    local msi="$1" signtool pfx_dir pfx
-    echo "🔏 Signing MSI with Authenticode..."
+# Authenticode signs an MSI or an .exe with WINDOWS_CERTIFICATE (a base64 .pfx) and its password.
+catapult_sign_windows() {
+    local file="$1" signtool pfx_dir pfx
+    echo "🔏 Signing ${file##*/} with Authenticode..."
     signtool="$(catapult_find_signtool)"
     if [ -z "$signtool" ]; then
         echo "❌ signtool not found. Install the Windows SDK or put signtool on PATH."
@@ -402,9 +416,9 @@ catapult_sign_msi() {
     if ! MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$signtool" sign /fd sha256 \
         /f "$(cygpath -w "$pfx")" /p "$WINDOWS_CERTIFICATE_PASSWORD" \
         /tr http://timestamp.digicert.com /td sha256 \
-        "$(cygpath -w "$msi")"; then
+        "$(cygpath -w "$file")"; then
         rm -rf "$pfx_dir"
-        echo "❌ signtool could not sign ${msi}"
+        echo "❌ signtool could not sign ${file}"
         exit 1
     fi
     rm -rf "$pfx_dir"

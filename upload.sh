@@ -1,6 +1,6 @@
 #!/bin/bash
 # upload.sh - Upload DMG (+ Sparkle appcast) to S3-compatible storage, then record the release.
-# Desktop builds (Compose or Tauri) upload every artifact their host produced (.dmg, .msi, .deb, .AppImage).
+# Desktop builds upload every artifact their host produced (.dmg, .msi, .deb, .AppImage, and a Cargo app's .tar.gz).
 # Requires [s3] section in catapult.toml.
 #
 # Usage: upload.sh [version]
@@ -39,16 +39,17 @@ DOWNLOAD_URL_TEMPLATE="${CATAPULT_S3_DOWNLOAD_URL_TEMPLATE:?s3.download_url_temp
 
 # A desktop build uploads whatever this host built, and its release records the artifact people download here.
 if [ "$CATAPULT_BUILD_PLATFORM" = "desktop" ]; then
-    case "$CATAPULT_HOST_OS" in
-        windows) RELEASE_EXTENSION=".msi" ;;
-        linux) RELEASE_EXTENSION=".AppImage" ;;
+    case "${CATAPULT_BUILD_KIND}/${CATAPULT_HOST_OS}" in
+        cargo/linux) RELEASE_EXTENSION=".tar.gz" ;;
+        */windows) RELEASE_EXTENSION=".msi" ;;
+        */linux) RELEASE_EXTENSION=".AppImage" ;;
     esac
     if [ ! -f "${DIST_DIR}/${SLUG}-${VERSION}-${TARGET}${RELEASE_EXTENSION}" ]; then
         echo "❌ ${DIST_DIR}/${SLUG}-${VERSION}-${TARGET}${RELEASE_EXTENSION} not found. Run build.sh first."
         exit 1
     fi
     ARTIFACTS=()
-    for EXT in dmg msi deb AppImage; do
+    for EXT in dmg msi deb AppImage tar.gz; do
         if [ -f "${DIST_DIR}/${SLUG}-${VERSION}-${TARGET}.${EXT}" ]; then
             ARTIFACTS+=("${SLUG}-${VERSION}-${TARGET}.${EXT}")
         fi

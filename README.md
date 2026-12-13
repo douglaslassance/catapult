@@ -150,6 +150,53 @@ that for its own host at once. In GitHub Actions the legs run in parallel, so
 the `updater-manifest` job merges every fragment once all legs succeeded. Each
 leg needs `TAURI_SIGNING_PRIVATE_KEY` and its password.
 
+### Cargo apps in brief
+
+A plain Rust binary that is not a Tauri app ships on macOS with
+`kind = "cargo"`. catapult runs `cargo build --release --locked` for
+`target_triple` with `MACOSX_DEPLOYMENT_TARGET` set to `min_macos`, builds
+`executable` (from `package`, when the workspace needs one named), and
+assembles the `.app` around it as the Swift path does, with `icon_command` or
+`icon` for `AppIcon.icns` and `Assets.car`, the generated Info.plist and the
+direct entitlements, then the signed, notarized and stapled DMG.
+
+With `platform = "desktop"` (and no `target_triple`, since the host decides it)
+it builds on Windows and Linux too, each host leaving its own artifacts in
+`dist/`, each with a `.sha256`:
+
+| Host | Artifacts |
+|------|-----------|
+| macOS | `${slug}-${version}-${target}.dmg`, and the stapled `.app` in `${slug}-${version}-${target}.tar.gz` for an in-app updater to unpack |
+| Windows | `${slug}-${version}-${target}.msi` installing the `.exe`, both Authenticode signed when `WINDOWS_CERTIFICATE` is set |
+| Linux | `${slug}-${version}-${target}.tar.gz` holding the binary |
+
+List the apt packages the Linux build needs as `build.linux_packages`.
+
+The MSI is made as `tauri build` makes one, from `wix/cargo.wxs` with WiX 3.14,
+which the build downloads and checks. It installs for every user into Program
+Files with Start menu and desktop shortcuts, and offers to launch the app at the
+end. It also asks whether to add the install folder to the `PATH`, ticked by
+default, and an upgrade keeps the answer. Its upgrade code comes from the app's
+name as Tauri's does, its manufacturer is `app.publisher` (else the second part
+of `bundle_id`), and `build.windows_icon` is its `.ico`. An updater installs a
+new one with `msiexec /i <msi> /passive`, adding `AUTOLAUNCHAPP=1` to open the
+app once it is done.
+
+The release version reaches the build as `CATAPULT_VERSION`, so the app's
+`Cargo.toml` keeps the placeholder `0.1.0`, as every app does, and a build
+script stamps the real one. The tag is then the only version and nothing can
+drift from it. A build made without catapult can fall back to
+`git describe --tags`, as Rigorous's `build.rs` does.
+
+```rust
+println!("cargo:rerun-if-env-changed=CATAPULT_VERSION");
+let version = std::env::var("CATAPULT_VERSION").unwrap_or_else(|_| std::env::var("CARGO_PKG_VERSION").unwrap());
+println!("cargo:rustc-env=APP_VERSION={version}");
+```
+
+catapult installs the toolchain a `rust-toolchain.toml` pins, and the target,
+when rustup is on the PATH.
+
 ## Consuming catapult from an app
 
 Add as a git submodule. The submodule itself is always SHA-pinned by git;
@@ -317,9 +364,10 @@ homepage    = "https://example.com/myapp"
 description = "Leverageable tagging"
 category    = "public.app-category.productivity"
 min_macos   = "13.0"
+# publisher = "Example"                     # a cargo MSI's manufacturer, else bundle_id's second part
 
 [build]
-kind          = "swift"                    # "swift", "tauri", "xcodeproj", "gradle" or "compose"
+kind          = "swift"                    # "swift", "tauri", "cargo", "xcodeproj", "gradle" or "compose"
 arch          = "arm64"
 target_triple = "aarch64-apple-darwin"
 swift_target  = "App"                      # SPM target name (swift only)
@@ -327,6 +375,9 @@ swift_target  = "App"                      # SPM target name (swift only)
 # For Tauri: package_manager = "bun" | "pnpm" | "yarn" | "npm",
 #            platform = "desktop" for Windows and Linux too (no arch or target_triple),
 #            linux_packages = ["libasound2-dev"] for apt packages the Linux build needs
+# For Cargo: executable = "myapp" (the binary), package = "myapp" (cargo -p, optional), no arch or swift_target,
+#            platform = "desktop" for Windows and Linux too (no target_triple), linux_packages as for Tauri,
+#            windows_icon = "icons/icon.ico" for the MSI
 # For Compose: gradle_module = "composeApp", icon_assets = "composeApp/icons/Assets.car",
 #              linux_icon = "composeApp/icons/icon.png" (no arch or target_triple)
 

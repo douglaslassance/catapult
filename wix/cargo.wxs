@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The MSI build_cargo.sh makes for a cargo app on Windows, after the one tauri build makes:
+  a per-machine install with Start menu and desktop shortcuts, a launch checkbox at the end,
+  and AUTOLAUNCHAPP for an updater installing it with /passive. It also offers to add the
+  install folder to the PATH, ticked by default, which a passive update keeps as it was.
+
+  candle defines: ProductName, Manufacturer, Version (numeric), UpgradeCode, Executable
+  (the .exe's path), ExecutableName, BundleId, and optionally Icon (.ico) and Homepage.
+-->
+<?if $(sys.BUILDARCH)="x64" or $(sys.BUILDARCH)="arm64"?>
+    <?define ProgramFiles = "ProgramFiles64Folder" ?>
+    <?define Win64 = "yes" ?>
+<?else?>
+    <?define ProgramFiles = "ProgramFilesFolder" ?>
+    <?define Win64 = "no" ?>
+<?endif?>
+
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Product Id="*"
+             Name="$(var.ProductName)"
+             UpgradeCode="$(var.UpgradeCode)"
+             Language="1033"
+             Manufacturer="$(var.Manufacturer)"
+             Version="$(var.Version)">
+
+        <Package Id="*"
+                 Keywords="Installer"
+                 InstallerVersion="450"
+                 Languages="1033"
+                 Compressed="yes"
+                 InstallScope="perMachine"
+                 SummaryCodepage="1252" />
+
+        <!-- Reinstall every file, registry entry and shortcut. -->
+        <Property Id="REINSTALLMODE" Value="amus" />
+        <!-- An updater sets this to open the app once a passive install finishes, with these arguments. -->
+        <Property Id="AUTOLAUNCHAPP" Secure="yes" />
+        <Property Id="LAUNCHAPPARGS" Secure="yes" />
+        <!-- Whether the PATH page's box is ticked. -->
+        <Property Id="ADDTOPATH" Value="1" Secure="yes" />
+
+        <MajorUpgrade Schedule="afterInstallInitialize"
+                      AllowSameVersionUpgrades="yes"
+                      DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+
+        <Media Id="1" Cabinet="app.cab" EmbedCab="yes" />
+
+        <?ifdef Icon?>
+        <Icon Id="ProductIcon" SourceFile="$(var.Icon)" />
+        <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+        <?endif?>
+        <?ifdef Homepage?>
+        <Property Id="ARPURLINFOABOUT" Value="$(var.Homepage)" />
+        <Property Id="ARPHELPLINK" Value="$(var.Homepage)" />
+        <?endif?>
+        <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
+        <SetProperty Id="ARPNOMODIFY" Value="1" After="InstallValidate" Sequence="execute" />
+
+        <Property Id="INSTALLDIR">
+            <RegistrySearch Id="PreviousInstallDir" Root="HKLM" Key="Software\$(var.Manufacturer)\$(var.ProductName)" Name="InstallDir" Type="raw" />
+        </Property>
+
+        <!-- Only put the desktop shortcut back on an upgrade when the user kept it. -->
+        <Property Id="DESKTOPSHORTCUTEXISTS" Secure="yes">
+            <DirectorySearch Id="DesktopShortcutSearch" Path="[DesktopFolder]" Depth="0">
+                <FileSearch Id="DesktopShortcutFile" Name="$(var.ProductName).lnk" />
+            </DirectorySearch>
+        </Property>
+
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch $(var.ProductName)" />
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+        <CustomAction Id="LaunchApplication" Impersonate="yes" FileKey="Executable" ExeCommand="[LAUNCHAPPARGS]" Return="asyncNoWait" />
+
+        <UI>
+            <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+            <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
+
+            <!-- No license page, and the PATH page between the folder and the summary. -->
+            <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2">1</Publish>
+            <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2">1</Publish>
+            <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="PathDlg" Order="5">WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1"</Publish>
+            <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="PathDlg" Order="5">NOT Installed</Publish>
+
+            <Dialog Id="PathDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+                <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+                <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+                <Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Command line" />
+                <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Run $(var.ExecutableName) from any terminal." />
+                <Control Id="AddToPath" Type="CheckBox" X="20" Y="60" Width="330" Height="18" Property="ADDTOPATH" CheckBoxValue="1" Text="Add $(var.ProductName) to the PATH" />
+                <Control Id="Hint" Type="Text" X="37" Y="80" Width="313" Height="30" NoPrefix="yes" Text="Adds [INSTALLDIR] to the system PATH, so a new terminal finds $(var.ExecutableName)." />
+                <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+                <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+                    <Publish Event="NewDialog" Value="InstallDirDlg">1</Publish>
+                </Control>
+                <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+                    <Publish Event="AddLocal" Value="Environment" Order="1">ADDTOPATH = "1"</Publish>
+                    <Publish Event="Remove" Value="Environment" Order="2">ADDTOPATH &lt;&gt; "1"</Publish>
+                    <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="3">1</Publish>
+                </Control>
+                <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+                    <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+                </Control>
+            </Dialog>
+        </UI>
+        <UIRef Id="WixUI_InstallDir" />
+
+        <Directory Id="TARGETDIR" Name="SourceDir">
+            <Directory Id="DesktopFolder" Name="Desktop" />
+            <Directory Id="ProgramMenuFolder" />
+            <!-- Resolved to the common folders by SetDirectory below, which ICE38, ICE43 and ICE57 would refuse as per-user ones. -->
+            <Directory Id="PerMachineDesktopFolder" Name="Desktop">
+                <Component Id="DesktopShortcut" Guid="*">
+                    <Condition>NOT WIX_UPGRADE_DETECTED OR DESKTOPSHORTCUTEXISTS</Condition>
+                    <Shortcut Id="DesktopShortcut" Name="$(var.ProductName)" Description="Runs $(var.ProductName)" Target="[!Executable]" WorkingDirectory="INSTALLDIR" />
+                    <RegistryValue Root="HKLM" Key="Software\$(var.Manufacturer)\$(var.ProductName)" Name="Desktop Shortcut" Type="integer" Value="1" KeyPath="yes" />
+                </Component>
+            </Directory>
+            <Directory Id="$(var.ProgramFiles)" Name="PFiles">
+                <Directory Id="INSTALLDIR" Name="$(var.ProductName)" />
+            </Directory>
+            <Directory Id="PerMachineProgramMenuFolder" Name="Programs" />
+        </Directory>
+        <SetDirectory Id="PerMachineDesktopFolder" Value="[DesktopFolder]" Sequence="both" />
+        <SetDirectory Id="PerMachineProgramMenuFolder" Value="[ProgramMenuFolder]" Sequence="both" />
+
+        <DirectoryRef Id="INSTALLDIR">
+            <Component Id="Executable" Guid="*" Win64="$(var.Win64)">
+                <File Id="Executable" Name="$(var.ExecutableName).exe" Source="$(var.Executable)" KeyPath="yes" Checksum="yes" />
+            </Component>
+            <Component Id="InstallDirEntry" Guid="*">
+                <RegistryValue Root="HKLM" Key="Software\$(var.Manufacturer)\$(var.ProductName)" Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+            </Component>
+            <Component Id="PathEntry" Guid="*">
+                <Environment Id="PathEntry" Name="PATH" Value="[INSTALLDIR]" Permanent="no" Part="last" Action="set" System="yes" />
+                <RegistryValue Root="HKLM" Key="Software\$(var.Manufacturer)\$(var.ProductName)" Name="Path" Type="integer" Value="1" KeyPath="yes" />
+            </Component>
+        </DirectoryRef>
+        <DirectoryRef Id="PerMachineProgramMenuFolder">
+            <Component Id="StartMenuShortcut" Guid="*">
+                <Shortcut Id="StartMenuShortcut" Name="$(var.ProductName)" Description="Runs $(var.ProductName)" Target="[!Executable]" WorkingDirectory="INSTALLDIR">
+                    <?ifdef Icon?>
+                    <Icon Id="ShortcutIcon" SourceFile="$(var.Icon)" />
+                    <?endif?>
+                    <ShortcutProperty Key="System.AppUserModel.ID" Value="$(var.BundleId)" />
+                </Shortcut>
+                <RegistryValue Root="HKLM" Key="Software\$(var.Manufacturer)\$(var.ProductName)" Name="Start Menu Shortcut" Type="integer" Value="1" KeyPath="yes" />
+            </Component>
+        </DirectoryRef>
+
+        <Feature Id="MainProgram" Title="$(var.ProductName)" Level="1" ConfigurableDirectory="INSTALLDIR" AllowAdvertise="no" Absent="disallow">
+            <ComponentRef Id="Executable" />
+            <ComponentRef Id="InstallDirEntry" />
+            <ComponentRef Id="StartMenuShortcut" />
+            <ComponentRef Id="DesktopShortcut" />
+        </Feature>
+        <!-- Its own feature so a major upgrade carries its state over, ticked or not. -->
+        <Feature Id="Environment" Title="PATH" Level="1" AllowAdvertise="no" Absent="allow">
+            <ComponentRef Id="PathEntry" />
+        </Feature>
+
+        <InstallExecuteSequence>
+            <Custom Action="LaunchApplication" After="InstallFinalize">AUTOLAUNCHAPP AND NOT Installed</Custom>
+        </InstallExecuteSequence>
+
+        <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLDIR]" After="CostFinalize" />
+    </Product>
+</Wix>

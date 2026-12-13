@@ -16,9 +16,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 source "${SCRIPT_DIR}/app_intents.sh"
 
-# Dispatch by build kind. Swift continues below; Tauri and Compose delegate.
+# Dispatch by build kind. Swift continues below; Tauri, Cargo and Compose delegate.
 if [ "$CATAPULT_BUILD_KIND" = "tauri" ]; then
     exec "${SCRIPT_DIR}/build_tauri.sh" "$@"
+fi
+if [ "$CATAPULT_BUILD_KIND" = "cargo" ]; then
+    exec "${SCRIPT_DIR}/build_cargo.sh" "$@"
 fi
 if [ "$CATAPULT_BUILD_KIND" = "compose" ]; then
     exec "${SCRIPT_DIR}/build_compose.sh" "$@"

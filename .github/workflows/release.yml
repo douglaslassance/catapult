@@ -291,7 +291,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y fakeroot
 
       - uses: dtolnay/rust-toolchain@stable
-        if: steps.cfg.outputs.kind == 'tauri'
+        if: steps.cfg.outputs.kind == 'tauri' || steps.cfg.outputs.kind == 'cargo'
 
       - uses: oven-sh/setup-bun@v2
         if: steps.cfg.outputs.kind == 'tauri' && steps.cfg.outputs.package_manager == 'bun'

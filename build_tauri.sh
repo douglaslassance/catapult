@@ -176,7 +176,7 @@ build_windows() {
     echo ""
 
     if [ -n "${WINDOWS_CERTIFICATE:-}" ] && [ -n "${WINDOWS_CERTIFICATE_PASSWORD:-}" ]; then
-        catapult_sign_msi "${DIST_DIR}/${msi}"
+        catapult_sign_windows "${DIST_DIR}/${msi}"
         # Authenticode rewrote the MSI, so the signature Tauri made for the updater no longer matches it.
         if [ -f "${msi_src}.sig" ]; then
             echo "🔏 Signing the signed MSI for the updater..."

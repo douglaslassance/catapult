@@ -441,8 +441,8 @@ catapult_latest_tag() {
 
 # A release's notes, the one text every channel but GitHub publishes (TestFlight,
 # Play, the Tauri updater and a Sparkle appcast with no release_notes_url): a "- subject" line per commit
-# since the previous tag, else the release's last 20, leaving out merges and
-# version bumps. Only commits touching notes.paths count, else testflight.paths,
+# since the previous tag, else the release's last 20, leaving out merges,
+# version bumps and the pull request number a squash merge ends its subject with. Only commits touching notes.paths count, else testflight.paths,
 # else app.path, all relative to catapult.toml. Run it from the app root.
 catapult_release_notes() {
     local version="${1:-}" tag prev paths path prefix
@@ -464,7 +464,7 @@ catapult_release_notes() {
         pathspecs+=(":(top)${prefix}${path}")
     done <<<"$paths"
     git log "${range[@]}" --no-merges --format='- %s' -- "${pathspecs[@]}" |
-        grep -v -i -E '^- (Bump|Update) version' || true
+        grep -v -i -E '^- (Bump|Update) version' | sed -E 's/ \(#[0-9]+\)$//' || true
 }
 
 # The version to release: the one given (a version or a full tag), else the

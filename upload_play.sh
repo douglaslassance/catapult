@@ -12,8 +12,8 @@
 #
 # and PLAY_SERVICE_ACCOUNT_JSON in the app's .env (see env.example).
 #
-# Release notes come from the commit subjects between the previous tag and this
-# release, trimmed to whole lines within Play's 500 character limit.
+# The release notes are the release's, as every channel publishes them, trimmed
+# to whole lines within Play's 500 character limit.
 #
 # Safe to re-run: a versionCode Play already has is not uploaded again.
 #
@@ -75,21 +75,7 @@ if [ -z "$NOTES_FILE" ]; then
     NOTES_FILE="$(mktemp "${TMPDIR:-/tmp}/catapult-notes.XXXXXX")"
     trap 'rm -f "$NOTES_FILE"' EXIT
 
-    RANGE=""
-    TAG="${CATAPULT_APP_TAG_PREFIX}${VERSION}"
-    if [ -n "$VERSION" ] && git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-        PREV_TAG="$(catapult_latest_tag "${TAG}^" || true)"
-        [ -n "$PREV_TAG" ] && RANGE="${PREV_TAG}..${TAG}"
-    fi
-
-    if [ -n "$RANGE" ]; then
-        git log "$RANGE" --no-merges --format='- %s' >"$NOTES_FILE"
-    else
-        git log -20 --no-merges --format='- %s' >"$NOTES_FILE"
-    fi
-
-    grep -v -i -E '^- (Bump|Update) version' "$NOTES_FILE" >"${NOTES_FILE}.filtered" || true
-    mv "${NOTES_FILE}.filtered" "$NOTES_FILE"
+    catapult_release_notes "$VERSION" >"$NOTES_FILE"
 fi
 
 TRACK="${CATAPULT_PLAY_TRACK:-internal}"

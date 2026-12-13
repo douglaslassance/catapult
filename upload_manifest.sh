@@ -69,7 +69,7 @@ echo "🧩 Merging ${#FRAGMENTS[@]} updater fragment(s) into ${MANIFEST_NAME}...
 aws s3 cp "s3://${S3_BUCKET_NAME}/${MANIFEST_KEY}" - --endpoint-url "$R2_ENDPOINT" 2>/dev/null |
     "$CATAPULT_PYTHON" -c '
 import json, sys
-version, pub_date, *fragments = sys.argv[1:]
+version, pub_date, notes, *fragments = sys.argv[1:]
 try:
     manifest = json.loads(sys.stdin.read() or "{}")
 except ValueError:
@@ -77,7 +77,7 @@ except ValueError:
 if manifest.get("version") != version:
     manifest = {"version": version, "platforms": {}}
 manifest["pub_date"] = pub_date
-manifest.setdefault("notes", "")
+manifest["notes"] = notes
 manifest.setdefault("platforms", {})
 for path in fragments:
     with open(path) as f:
@@ -86,7 +86,7 @@ for path in fragments:
         sys.exit("catapult: %s is for version %s, not %s" % (path, fragment.get("version"), version))
     manifest["platforms"].update(fragment["platforms"])
 print(json.dumps(manifest, indent=2))
-' "$VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${FRAGMENTS[@]}" >"$MANIFEST_FILE"
+' "$VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(catapult_release_notes "$VERSION")" "${FRAGMENTS[@]}" >"$MANIFEST_FILE"
 "$CATAPULT_PYTHON" -c 'import json, sys; print("   " + ", ".join(sorted(json.load(sys.stdin)["platforms"])))' <"$MANIFEST_FILE"
 
 echo "☁️  Uploading ${MANIFEST_NAME}..."

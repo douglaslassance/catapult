@@ -115,6 +115,9 @@ if [ -n "${CATAPULT_HAS_SPARKLE:-}" ] && [ "$CATAPULT_BUILD_KIND" != "compose" ]
         APPCAST_DIR=$(mktemp -d /tmp/appcast_XXXXXX)
         APPCAST_FILE="${APPCAST_DIR}/${APPCAST_FILE_NAME}"
         cp "${DIST_DIR}/${DMG_FILE}" "$APPCAST_DIR/"
+        # generate_appcast embeds the notes it finds beside the DMG under the same name.
+        catapult_release_notes "$VERSION" >"${APPCAST_DIR}/${DMG_FILE%.dmg}.md"
+        [ -s "${APPCAST_DIR}/${DMG_FILE%.dmg}.md" ] || rm -f "${APPCAST_DIR}/${DMG_FILE%.dmg}.md"
 
         # Starting from the published feed keeps its earlier items, unless it no longer parses.
         if aws s3 cp "s3://${S3_BUCKET_NAME}/${BUCKET_PREFIX}/${APPCAST_FILE_NAME}" "$APPCAST_FILE" \
@@ -143,6 +146,7 @@ if [ -n "${CATAPULT_HAS_SPARKLE:-}" ] && [ "$CATAPULT_BUILD_KIND" != "compose" ]
         if ! "$GENERATE_APPCAST" "${KEY_ARGS[@]}" \
             --download-url-prefix "https://catapult.invalid/" \
             --maximum-deltas 0 \
+            --embed-release-notes \
             -o "$APPCAST_FILE" \
             "$APPCAST_DIR"; then
             [ -n "$SPARKLE_KEY_FILE" ] && rm -f "$SPARKLE_KEY_FILE"

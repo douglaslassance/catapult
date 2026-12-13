@@ -141,7 +141,10 @@ jobs:
     name: Build, notarize, upload (S3)
     runs-on: ${{ inputs.runner }}
     steps:
+      # The release notes list the commits since the previous tag.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # The default token reads only the calling repository, so private submodules need their own.
       - name: Check out submodules
@@ -439,7 +442,10 @@ jobs:
     needs: build-desktop
     runs-on: ubuntu-24.04
     steps:
+      # The release notes list the commits since the previous tag.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # The default token reads only the calling repository, so private submodules need their own.
       - name: Check out submodules
@@ -495,7 +501,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The release notes list the commits since the previous tag.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # The default token reads only the calling repository, so private submodules need their own.
       - name: Check out submodules

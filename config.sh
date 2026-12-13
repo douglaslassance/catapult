@@ -425,13 +425,41 @@ catapult_sign_windows() {
 
 # The latest of this app's release tags reachable from a revision (HEAD by
 # default). Fails when there is none.
-# shellcheck disable=SC2120 # testflight_ios.sh and upload_play.sh pass a revision
+# shellcheck disable=SC2120 # catapult_release_notes passes a revision
 catapult_latest_tag() {
     if [ -n "$CATAPULT_APP_TAG_PREFIX" ]; then
         git describe --tags --abbrev=0 --match "${CATAPULT_APP_TAG_PREFIX}[0-9]*" "$@" 2>/dev/null
     else
         git describe --tags --abbrev=0 "$@" 2>/dev/null
     fi
+}
+
+# A release's notes, the one text every channel publishes (GitHub, TestFlight,
+# Play, the Sparkle appcast and the Tauri updater): a "- subject" line per commit
+# since the previous tag, else the release's last 20, leaving out merges and
+# version bumps. Only commits touching notes.paths count, else testflight.paths,
+# else app.path, all relative to catapult.toml. Run it from the app root.
+catapult_release_notes() {
+    local version="${1:-}" tag prev paths path prefix
+    local range=(-20) pathspecs=()
+    tag="${CATAPULT_APP_TAG_PREFIX}${version}"
+    if [ -n "$version" ] && git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+        prev="$(catapult_latest_tag "${tag}^" || true)"
+        if [ -n "$prev" ]; then range=("${prev}..${tag}"); else range=(-20 "$tag"); fi
+    fi
+    paths="$("$CATAPULT_PYTHON" "${CATAPULT_DIR}/parse_config.py" "$CATAPULT_CONFIG" --list notes.paths)"
+    [ -z "$paths" ] && paths="$("$CATAPULT_PYTHON" "${CATAPULT_DIR}/parse_config.py" "$CATAPULT_CONFIG" --list testflight.paths)"
+    [ -z "$paths" ] && paths="${CATAPULT_APP_PATH:-.}"
+    prefix="$(git -C "$CATAPULT_CONFIG_DIR" rev-parse --show-prefix)"
+    while IFS= read -r path; do
+        path="${path#./}"
+        path="${path%/}"
+        [ "$path" = "." ] && path=""
+        # :(top) anchors at the repository root, since we are in the app root; ":(top)." matches nothing.
+        pathspecs+=(":(top)${prefix}${path}")
+    done <<<"$paths"
+    git log "${range[@]}" --no-merges --format='- %s' -- "${pathspecs[@]}" |
+        grep -v -i -E '^- (Bump|Update) version' || true
 }
 
 # The version to release: the one given (a version or a full tag), else the

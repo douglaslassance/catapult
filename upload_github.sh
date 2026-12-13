@@ -1,12 +1,13 @@
 #!/bin/bash
-# upload_github.sh - Attach a release's artifacts to its GitHub release, creating the release from its tag if needed.
+# upload_github.sh - Attach a release's artifacts to its GitHub release, creating the release from its tag if needed,
+# with the notes every channel publishes.
 # Uploads the files given, or every artifact this host built in dist/. The repository is [github] repository,
 # else GITHUB_REPOSITORY in Actions, else the one gh finds from the checkout. GH_TOKEN needs contents: write.
 #
 # Usage: upload_github.sh [version] [file...]
 
 if [[ "$1" == "-h" || "$1" == "--help" ]]; then
-    sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
 fi
 
@@ -54,7 +55,10 @@ echo ""
 if gh release view "$TAG" "${REPO_ARGS[@]}" >/dev/null 2>&1; then
     gh release upload "$TAG" "${FILES[@]}" --clobber "${REPO_ARGS[@]}"
 else
-    CREATE_ARGS=(--verify-tag --title "$VERSION" --generate-notes)
+    NOTES_FILE="$(mktemp "${TMPDIR:-/tmp}/catapult-notes.XXXXXX")"
+    trap 'rm -f "$NOTES_FILE"' EXIT
+    catapult_release_notes "$VERSION" >"$NOTES_FILE"
+    CREATE_ARGS=(--verify-tag --title "$VERSION" --notes-file "$NOTES_FILE")
     if [[ "$VERSION" == *-* ]]; then
         CREATE_ARGS+=(--prerelease)
     fi

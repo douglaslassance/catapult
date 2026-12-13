@@ -51,8 +51,8 @@ groups = ["Friends"]
 submit_for_review = true
 ```
 
-`testflight_ios.sh` then waits for processing, writes "What to Test" from the
-commit subjects since the previous tag, attaches the groups, and submits the
+`testflight_ios.sh` then waits for processing, writes the [release
+notes](#release-notes) as "What to Test", attaches the groups, and submits the
 build for Beta App Review when any group is external. Pass `--no-testflight` to
 upload without distributing, and re-run `./catapult/testflight_ios.sh` on its
 own if processing outruns the timeout — every step is idempotent.
@@ -84,7 +84,7 @@ config.
 Publishing needs a Google Cloud service account invited in Play Console with
 release permission, its JSON key base64-encoded in `PLAY_SERVICE_ACCOUNT_JSON`.
 With `[play] track = "internal"`, testers get the build as soon as the upload
-commits, with release notes from the commit subjects since the previous tag.
+commits, with the [release notes](#release-notes).
 
 ### Tauri mobile apps in brief
 
@@ -322,7 +322,7 @@ and the build carries on.
 ### GitHub releases
 
 The `github` channel attaches the build to the GitHub release of the tag being
-released, creating the release (with generated notes, and marked a pre-release
+released, creating the release (with the [release notes](#release-notes), and marked a pre-release
 for a version such as `1.2.0-rc.1`) when the tag has none. Locally,
 `./catapult/release.sh 1.2.3 --channels github` uploads what this host built
 with `gh`. In GitHub Actions every host builds first and the `github-release`
@@ -342,6 +342,26 @@ jobs:
 
 The release goes to the calling repository in CI, else to `[github] repository`
 or the repository `gh` finds from the checkout.
+
+### Release notes
+
+Every channel publishes the same notes. The GitHub release, TestFlight's "What
+to Test", Google Play, the Sparkle appcast and the Tauri updater manifest all
+take them from `catapult_release_notes` in `config.sh`, so changing that one
+function changes them everywhere. Today they list the subject of each commit
+since the previous tag (the release's last 20 without one), one `- ` line each,
+leaving out merges and version bumps. Play keeps the whole lines that fit its
+500 characters.
+
+Only commits touching `[notes] paths` count, else the app's path, so CI, docs
+and other targets stay out of them. List any shared code the app builds from
+beside its own folder. `./catapult/release_notes.sh 1.2.3` prints a release's
+notes without publishing anything.
+
+```toml
+[notes]
+paths = ["mobile", "Shared"]   # relative to catapult.toml
+```
 
 ### Several apps in one repo
 
@@ -430,6 +450,9 @@ repository = "example/myapp"               # optional, else the CI repository or
 
 [cache]
 bucket = "example"                         # a Rust desktop app's R2 build cache, under kache/
+
+[notes]
+paths = ["Sources", "Shared"]              # what the release notes cover, else app.path
 
 [appstore]
 non_exempt_encryption = false

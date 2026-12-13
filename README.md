@@ -327,7 +327,9 @@ for a version such as `1.2.0-rc.1`) when the tag has none. Locally,
 `./catapult/release.sh 1.2.3 --channels github` uploads what this host built
 with `gh`. In GitHub Actions every host builds first and the `github-release`
 job attaches all of it at once, so a release never shows one platform without
-the others. The calling workflow grants it `contents: write`:
+the others. The `.sha256` files stay out of the release, since GitHub keeps
+every asset's SHA-256 itself (the `digest` of each asset in its API). The
+calling workflow grants it `contents: write`:
 
 ```yaml
 permissions:

@@ -542,13 +542,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
-          files=()
           # Absolute, since catapult runs from a target's app.path when it has one.
-          for file in "$PWD"/release/*; do
-            # A Tauri leg's manifest fragment only feeds the merged manifest.
-            [[ "$file" == *.updater.json ]] || files+=("$file")
-          done
-          ./catapult/upload_github.sh "${{ steps.ver.outputs.version }}" "${files[@]}"
+          ./catapult/upload_github.sh "${{ steps.ver.outputs.version }}" "$PWD"/release/*
 
   homebrew:
     # A desktop release takes the DMG from the build-desktop leg that ran on inputs.runner.

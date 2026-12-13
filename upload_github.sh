@@ -29,16 +29,17 @@ REPOSITORY="${CATAPULT_GITHUB_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
 REPO_ARGS=()
 [ -n "$REPOSITORY" ] && REPO_ARGS=(--repo "$REPOSITORY")
 
-FILES=("$@")
-if [ ${#FILES[@]} -eq 0 ]; then
+if [ $# -eq 0 ]; then
     shopt -s nullglob
-    for FILE in "${CATAPULT_DIST_DIR}/${CATAPULT_APP_SLUG}-${VERSION}-"*; do
-        # A Tauri leg's manifest fragment only feeds the merged manifest.
-        [[ "$FILE" == *.updater.json ]] && continue
-        FILES+=("$FILE")
-    done
+    set -- "${CATAPULT_DIST_DIR}/${CATAPULT_APP_SLUG}-${VERSION}-"*
     shopt -u nullglob
 fi
+FILES=()
+for FILE in "$@"; do
+    # A Tauri leg's manifest fragment only feeds the merged manifest, and GitHub keeps every asset's SHA-256 itself.
+    [[ "$FILE" == *.updater.json || "$FILE" == *.sha256 ]] && continue
+    FILES+=("$FILE")
+done
 if [ ${#FILES[@]} -eq 0 ]; then
     echo "❌ Nothing to upload for ${VERSION} in ${CATAPULT_DIST_DIR}. Run build.sh first."
     exit 1

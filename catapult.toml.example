@@ -173,6 +173,9 @@ download_url_template = "https://example.com/myapp/download/{version}/{target}"
 cask_name = "myapp"
 # cask_template = "cask.rb"                # path relative to app repo (default)
 
+# [github]                                 # attach builds to the tag's GitHub release, with --channels github
+# repository = "example/myapp"             # default: the CI repository, else the checkout's
+
 [appstore]                                 # build .pkg + upload to App Store Connect
 non_exempt_encryption = false
 

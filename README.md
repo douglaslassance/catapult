@@ -9,15 +9,16 @@ publishes to:
 - **iOS TestFlight / App Store** (.ipa via App Store Connect)
 - **Google Play** (.aab via the Google Play Developer API)
 - downloadable **MSI**, **DEB** and **AppImage** builds next to the DMG, for Compose and Tauri desktop apps
+- a **GitHub release** on the app's repository, holding every platform's build
 
-Supports **Swift Package Manager** and **Tauri** macOS apps (sharing the
+Supports **Swift Package Manager**, **Tauri** and **Cargo** macOS apps (sharing the
 notarize / upload / Homebrew steps; only the build step differs), plus **iOS
 Xcode-project** apps (archived and exported by `xcodebuild`, uploaded to App
 Store Connect — which is what puts a build on TestFlight), plus **Android
 Gradle** apps (bundled and signed by the app's own Gradle build, published to a
 Google Play track), plus **Tauri mobile** apps that release on iOS and Android
-together, plus **Compose Multiplatform** and **Tauri** desktop apps built on
-macOS, Windows and Linux.
+together, plus **Compose Multiplatform**, **Tauri** and **Cargo** desktop apps
+built on macOS, Windows and Linux.
 
 Each app picks which channels it ships through via its `catapult.toml`.
 
@@ -311,6 +312,30 @@ base64 `.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
 A desktop app that needs more Linux packages than Tauri's lists them as
 `build.linux_packages`, and the Linux leg installs them with apt.
 
+### GitHub releases
+
+The `github` channel attaches the build to the GitHub release of the tag being
+released, creating the release (with generated notes, and marked a pre-release
+for a version such as `1.2.0-rc.1`) when the tag has none. Locally,
+`./catapult/release.sh 1.2.3 --channels github` uploads what this host built
+with `gh`. In GitHub Actions every host builds first and the `github-release`
+job attaches all of it at once, so a release never shows one platform without
+the others. The calling workflow grants it `contents: write`:
+
+```yaml
+permissions:
+  contents: write
+jobs:
+  release:
+    uses: douglaslassance/catapult/.github/workflows/release.yml@<full-sha>
+    with:
+      channels: "github"        # or "github,s3,homebrew" to also publish to the bucket and the tap
+      platform: desktop
+```
+
+The release goes to the calling repository in CI, else to `[github] repository`
+or the repository `gh` finds from the checkout.
+
 ### Several apps in one repo
 
 One `catapult.toml` can release several apps, say a Mac app and an iOS app that
@@ -393,6 +418,9 @@ download_url_template = "https://example.com/myapp/download/{version}/{target}"
 [homebrew]
 cask_name = "myapp"
 
+[github]
+repository = "example/myapp"               # optional, else the CI repository or the checkout's
+
 [appstore]
 non_exempt_encryption = false
 
@@ -414,6 +442,7 @@ full annotated schema, including optional overrides.
 | sparkle | `SPARKLE_PUBLIC_KEY`, `SPARKLE_PRIVATE_KEY` | EdDSA key pair (private base64) |
 | homebrew | `HOMEBREW_TAP_URL` | tap repo URL (defaults to Homebrew/homebrew-cask) |
 | homebrew | `HOMEBREW_TAP_ACCESS_TOKEN` | GH personal access token for tap push |
+| github (local) | `GH_TOKEN`, or `gh auth login` | a token that can write the app's releases (CI uses the workflow's own) |
 | appstore (CI) | `APPSTORE_CERT`, `APPSTORE_CERT_PASSWORD` | Apple Distribution cert (base64 .p12) |
 | appstore (CI) | `INSTALLER_CERT`, `INSTALLER_CERT_PASSWORD` | Mac Installer Distribution cert |
 | appstore (CI) | `PROVISIONING_PROFILE_B64` | base64 .provisionprofile |

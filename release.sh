@@ -5,7 +5,7 @@
 # build_appstore → verify_appstore → upload_appstore). Used both locally and
 # inside the catapult CD workflow so the two paths stay identical.
 #
-# Usage:   release.sh [version] [--target name] [--channels s3,homebrew,appstore,play] [--no-testflight]
+# Usage:   release.sh [version] [--target name] [--channels s3,homebrew,github,appstore,play] [--no-testflight]
 # Version: defaults to latest git tag, or 0.0.0. A full tag works too, and with
 #          app.tag_prefix set only that app's tags count.
 # Target:  which of catapult.toml's [targets] to release, when it has several.
@@ -14,7 +14,9 @@
 # releases each of them under the same version, e.g. "appstore,play" for a
 # Tauri app on iOS and Android. A desktop app (Compose, or Tauri with
 # platform = "desktop") also defaults to "s3,homebrew", builds for the host it
-# runs on, and skips homebrew off a Mac.
+# runs on, and skips homebrew off a Mac. The github channel attaches what was
+# built to the tag's GitHub release, unless CATAPULT_DEFER_GITHUB_RELEASE leaves
+# that to a later job, as the CD workflow does once every host has built.
 #
 # --no-testflight uploads the iOS build but stops short of distributing it, for
 # when you want the build parked in App Store Connect rather than in front of
@@ -25,7 +27,7 @@
 # CD workflow handles certificate import as a prelude step.
 
 if [[ "$1" == "-h" || "$1" == "--help" ]]; then
-    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
 fi
 
@@ -86,6 +88,16 @@ fi
 
 has_channel() { [[ ",$CHANNELS," == *",$1,"* ]]; }
 
+# Attaches this host's build to the GitHub release, unless a later job attaches every host's at once.
+release_github() {
+    if [ -n "${CATAPULT_DEFER_GITHUB_RELEASE:-}" ]; then
+        echo "ℹ️  Leaving the GitHub release to the job that gathers every host's build"
+        echo ""
+        return
+    fi
+    "${SCRIPT_DIR}/upload_github.sh" "$VERSION"
+}
+
 # iOS: Xcode-driven archive + upload to App Store Connect. No DMG/Homebrew.
 release_ios() {
     if ! has_channel appstore; then
@@ -114,9 +126,14 @@ release_android() {
 }
 
 release_macos() {
-    if has_channel s3; then
+    if has_channel s3 || has_channel github; then
         "${SCRIPT_DIR}/build.sh" "$VERSION"
+    fi
+    if has_channel s3; then
         "${SCRIPT_DIR}/upload.sh" "$VERSION"
+    fi
+    if has_channel github; then
+        release_github
     fi
 
     if has_channel homebrew; then
@@ -130,11 +147,16 @@ release_macos() {
     fi
 }
 
-# Desktop (Compose or Tauri): each host builds and uploads its own artifacts, and only a Mac has the DMG Homebrew wants.
+# Desktop (Compose, Tauri or Cargo): each host builds and uploads its own artifacts, and only a Mac has the DMG Homebrew wants.
 release_desktop() {
-    if has_channel s3; then
+    if has_channel s3 || has_channel github; then
         "${SCRIPT_DIR}/build.sh" "$VERSION"
+    fi
+    if has_channel s3; then
         "${SCRIPT_DIR}/upload.sh" "$VERSION"
+    fi
+    if has_channel github; then
+        release_github
     fi
 
     if has_channel homebrew; then

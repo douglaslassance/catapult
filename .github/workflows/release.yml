@@ -17,6 +17,10 @@ name: Release (catapult)
 # Each Tauri leg writes its part of the updater manifest, and updater-manifest
 # merges them into one upload once every leg succeeded.
 #
+# The github channel builds as s3 does, and github-release attaches every build
+# to the tag's GitHub release once they all succeeded, so a release never shows
+# one platform without the others. The caller grants `contents: write` for it.
+#
 # With `platform: android`, play builds the bundle on Linux and publishes it to
 # Google Play. `platform: mobile` (a Tauri app on iOS and Android) runs
 # appstore-ios and play side by side under one version, given
@@ -31,7 +35,7 @@ on:
         type: string
         default: ""
       channels:
-        description: "Comma-separated channels to run: s3,homebrew,appstore,play"
+        description: "Comma-separated channels to run: s3,homebrew,github,appstore,play"
         required: false
         type: string
         default: "s3,homebrew"
@@ -129,7 +133,9 @@ env:
 
 jobs:
   build-s3:
-    if: contains(inputs.channels, 's3') && inputs.platform != 'desktop'
+    if: >-
+      inputs.platform != 'desktop' &&
+      (contains(inputs.channels, 's3') || (contains(inputs.channels, 'github') && inputs.platform == 'macos'))
     name: Build, notarize, upload (S3)
     runs-on: ${{ inputs.runner }}
     steps:
@@ -180,6 +186,18 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           rm -f "$CERT_FILE"
 
+      # The github-release job attaches every host's build at once, so this job only builds for it.
+      - name: Pick what this job builds for
+        id: channels
+        env:
+          CHANNELS: ${{ inputs.channels }}
+        run: |
+          CHANNELS="${CHANNELS// /}"
+          picked=()
+          if [[ ",$CHANNELS," == *",s3,"* ]]; then picked+=(s3); fi
+          if [[ ",$CHANNELS," == *",github,"* ]]; then picked+=(github); fi
+          (IFS=,; echo "list=${picked[*]}") >>"$GITHUB_OUTPUT"
+
       - name: Build, notarize, upload
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -197,7 +215,8 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
           RELEASE_API_URL: ${{ secrets.RELEASE_API_URL }}
           RELEASE_API_TOKEN: ${{ secrets.RELEASE_API_TOKEN }}
-        run: ./catapult/release.sh "${{ steps.ver.outputs.version }}" --channels s3
+          CATAPULT_DEFER_GITHUB_RELEASE: "1"
+        run: ./catapult/release.sh "${{ steps.ver.outputs.version }}" --channels "${{ steps.channels.outputs.list }}"
 
       # A target with app.path builds into its own folder's dist/.
       - name: Resolve the dist folder
@@ -214,7 +233,7 @@ jobs:
           if-no-files-found: error
 
   build-desktop:
-    if: contains(inputs.channels, 's3') && inputs.platform == 'desktop'
+    if: inputs.platform == 'desktop' && (contains(inputs.channels, 's3') || contains(inputs.channels, 'github'))
     name: Build, sign, upload (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -337,6 +356,18 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           rm -f "$CERT_FILE"
 
+      # The github-release job attaches every host's build at once, so this job only builds for it.
+      - name: Pick what this job builds for
+        id: channels
+        env:
+          CHANNELS: ${{ inputs.channels }}
+        run: |
+          CHANNELS="${CHANNELS// /}"
+          picked=()
+          if [[ ",$CHANNELS," == *",s3,"* ]]; then picked+=(s3); fi
+          if [[ ",$CHANNELS," == *",github,"* ]]; then picked+=(github); fi
+          (IFS=,; echo "list=${picked[*]}") >>"$GITHUB_OUTPUT"
+
       - name: Build, sign, upload
         env:
           APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
@@ -356,9 +387,10 @@ jobs:
           RELEASE_API_TOKEN: ${{ secrets.RELEASE_API_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # The legs run in parallel, so updater-manifest publishes the manifest once they all succeeded.
+          # The legs run in parallel, so updater-manifest and github-release publish once they all succeeded.
           CATAPULT_DEFER_UPDATER_MANIFEST: "1"
-        run: ./catapult/release.sh "${{ steps.ver.outputs.version }}" --channels s3
+          CATAPULT_DEFER_GITHUB_RELEASE: "1"
+        run: ./catapult/release.sh "${{ steps.ver.outputs.version }}" --channels "${{ steps.channels.outputs.list }}"
 
       - name: Save artifacts
         uses: actions/upload-artifact@v4
@@ -377,7 +409,7 @@ jobs:
           if-no-files-found: ignore
 
   updater-manifest:
-    if: needs.build-desktop.outputs.kind == 'tauri'
+    if: needs.build-desktop.outputs.kind == 'tauri' && contains(inputs.channels, 's3')
     name: Publish the Tauri updater manifest
     needs: build-desktop
     runs-on: ubuntu-24.04
@@ -427,6 +459,62 @@ jobs:
         run: |
           shopt -s nullglob
           ./catapult/upload_manifest.sh "${{ steps.ver.outputs.version }}" updater/*.updater.json
+
+  github-release:
+    if: >-
+      !cancelled() && contains(inputs.channels, 'github') &&
+      (needs.build-s3.result == 'success' || needs.build-desktop.result == 'success')
+    name: GitHub release
+    needs: [build-s3, build-desktop]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # The default token reads only the calling repository, so private submodules need their own.
+      - name: Check out submodules
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ secrets.SUBMODULE_ACCESS_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=()
+          if [ -n "$ACCESS_TOKEN" ]; then
+            auth=(-c http.https://github.com/.extraheader= -c "url.https://x-access-token:${ACCESS_TOKEN}@github.com/${OWNER}/.insteadOf=https://github.com/${OWNER}/")
+          fi
+          git "${auth[@]}" submodule update --init --recursive
+
+      - name: Resolve version
+        id: ver
+        run: |
+          V="${{ inputs.version }}"
+          if [ -z "$V" ]; then
+            # Otherwise release.sh picks the latest of this app's tags.
+            if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+              V="${GITHUB_REF#refs/tags/}"
+            fi
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: release/
+          merge-multiple: true
+
+      - name: Attach every build to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=()
+          # Absolute, since catapult runs from a target's app.path when it has one.
+          for file in "$PWD"/release/*; do
+            # A Tauri leg's manifest fragment only feeds the merged manifest.
+            [[ "$file" == *.updater.json ]] || files+=("$file")
+          done
+          ./catapult/upload_github.sh "${{ steps.ver.outputs.version }}" "${files[@]}"
 
   homebrew:
     # A desktop release takes the DMG from the build-desktop leg that ran on inputs.runner.

@@ -76,6 +76,12 @@ def render_resource(cfg: dict, version: str) -> str:
 """
 
 
+def structure(value) -> list[str]:
+    """An array or table from [plist.extras] as the plist lines that hold it, like the document types an app opens."""
+    inner = plistlib.dumps(value, sort_keys=False).decode().splitlines()[3:-1]
+    return ["    " + line.replace("\t", "    ") for line in inner]
+
+
 def render_generated(cfg: dict, kind: str, version: str, build_number: str) -> str:
     app = cfg["app"]
     name = app["name"]
@@ -143,6 +149,8 @@ def render_generated(cfg: dict, kind: str, version: str, build_number: str) -> s
         lines.append(f"    <key>{xml_escape(k)}</key>")
         if isinstance(v, bool):
             lines.append(f"    <{'true' if v else 'false'}/>")
+        elif isinstance(v, (list, dict)):
+            lines += structure(v)
         elif isinstance(v, int):
             lines.append(f"    <integer>{v}</integer>")
         else:
@@ -184,9 +192,9 @@ def render_base(cfg: dict, kind: str, version: str, build_number: str, base_path
     declared = cfg.get("plist", {})
     for k, v in (declared.get("usage_descriptions", {}) or {}).items():
         plist[k] = str(v)
-    # Coerced like the generated plist, so booleans and integers keep their type and the rest become strings.
+    # Coerced like the generated plist, so booleans, integers, arrays and tables keep their type and the rest become strings.
     for k, v in (declared.get("extras", {}) or {}).items():
-        plist[k] = v if isinstance(v, (bool, int)) else str(v)
+        plist[k] = v if isinstance(v, (bool, int, list, dict)) else str(v)
     if cfg.get("app", {}).get("min_macos"):
         plist["LSMinimumSystemVersion"] = cfg["app"]["min_macos"]
 

@@ -61,6 +61,9 @@ if [ -n "${CATAPULT_DEV_CONFIG:-}" ]; then
     if [ "$CATAPULT_DEV_CONFIG" = "debug" ]; then
         DEV_ARGS+=(--debug)
     fi
+else
+    # A build script stamps it into the binary, which tells a release from a development build.
+    export CATAPULT_VERSION="$VERSION"
 fi
 
 # Tauri stamps the bundle from tauri.conf.json, so the release version overrides it.

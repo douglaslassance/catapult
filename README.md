@@ -315,9 +315,9 @@ A desktop app that needs more Linux packages than Tauri's lists them as
 A Tauri or Cargo desktop app with `cache.bucket` keeps its compiles in that R2
 bucket, under `kache/`, through [kache](https://github.com/kunobi-ninja/kache).
 Its next release, and every other app's, reuses the crates it compiled on the
-same runner. The legs run the kache release `KACHE_RELEASE` names and sign in
-with `CLOUDFLARE_API_TOKEN` and `S3_ACCOUNT_ID`. Without them the cache is off
-and the build carries on.
+same runner. Only a version tag on the default branch adds to it. The legs run
+the kache release `KACHE_RELEASE` names and sign in with `CLOUDFLARE_API_TOKEN`
+and `S3_ACCOUNT_ID`. Without them the cache is off and the build carries on.
 
 ### GitHub releases
 

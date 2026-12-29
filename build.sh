@@ -72,8 +72,8 @@ if [ ! -f "$BINARY" ]; then
 fi
 # macOS keeps an app linked against an older SDK in that SDK's design, so the stamp must match the SDK.
 LINKED_SDK=$(vtool -show-build "$BINARY" | awk '/ sdk /{print $2; exit}')
-if [ "$LINKED_SDK" != "$(xcrun --show-sdk-version)" ]; then
-    echo "❌ $BINARY is stamped with SDK $LINKED_SDK, not $(xcrun --show-sdk-version)" >&2
+if [ "$LINKED_SDK" != "$(xcrun --sdk macosx --show-sdk-version)" ]; then
+    echo "❌ $BINARY is stamped with SDK $LINKED_SDK, not $(xcrun --sdk macosx --show-sdk-version)" >&2
     exit 1
 fi
 

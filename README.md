@@ -312,12 +312,12 @@ base64 `.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
 A desktop app that needs more Linux packages than Tauri's lists them as
 `build.linux_packages`, and the Linux leg installs them with apt.
 
-A Tauri or Cargo desktop app with `cache.bucket` keeps its compiles in that R2
-bucket, under `kache/`, through [kache](https://github.com/kunobi-ninja/kache).
-Its next release, and every other app's, reuses the crates it compiled on the
-same runner. Only a version tag on the default branch adds to it. The legs run
-the kache release `KACHE_RELEASE` names and sign in with `CLOUDFLARE_API_TOKEN`
-and `S3_ACCOUNT_ID`. Without them the cache is off and the build carries on.
+A Tauri or Cargo app with `cache.bucket` keeps its compiles in that R2 bucket,
+under `kache/`, through [kache](https://github.com/kunobi-ninja/kache). Its next
+release, and every other app's, reuses the crates it compiled on the same
+runner. Only a version tag on the default branch adds to it. The legs run the
+kache release `KACHE_RELEASE` names and sign in with `CLOUDFLARE_API_TOKEN` and
+`S3_ACCOUNT_ID`. Without them the cache is off and the build carries on.
 
 ### GitHub releases
 
@@ -462,7 +462,7 @@ cask_name = "myapp"
 repository = "example/myapp"               # optional, else the CI repository or the checkout's
 
 [cache]
-bucket = "example"                         # a Rust desktop app's R2 build cache, under kache/
+bucket = "example"                         # a Rust app's R2 build cache, under kache/
 
 [notes]
 paths = ["Sources", "Shared"]              # what the release notes cover, else app.path

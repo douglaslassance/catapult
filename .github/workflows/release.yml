@@ -719,6 +719,7 @@ jobs:
           {
             echo "kind=${CATAPULT_BUILD_KIND:-swift}"
             echo "package_manager=${CATAPULT_BUILD_PACKAGE_MANAGER:-npm}"
+            echo "cache_bucket=${CATAPULT_CACHE_BUCKET:-}"
             echo "pregenerate=${CATAPULT_BUILD_PREGENERATE:-}"
           } >>"$GITHUB_OUTPUT"
 
@@ -732,6 +733,32 @@ jobs:
         if: steps.cfg.outputs.kind == 'tauri'
         with:
           targets: aarch64-apple-ios
+
+      - name: Set up the build cache
+        id: kache
+        if: steps.cfg.outputs.kind == 'tauri' && steps.cfg.outputs.cache_bucket != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          S3_ACCOUNT_ID: ${{ secrets.S3_ACCOUNT_ID }}
+        run: ./catapult/r2_credentials.sh
+
+      # Every app shares the compiled crates, and each keeps its own prefetch manifest per platform.
+      - uses: kunobi-ninja/kache-action@v1
+        if: steps.kache.outputs.access-key-id != ''
+        with:
+          version: ${{ env.KACHE_RELEASE }}
+          s3-bucket: ${{ steps.cfg.outputs.cache_bucket }}
+          s3-prefix: kache/main
+          s3-endpoint: ${{ steps.kache.outputs.endpoint }}
+          s3-region: auto
+          s3-access-key-id: ${{ steps.kache.outputs.access-key-id }}
+          s3-secret-access-key: ${{ steps.kache.outputs.secret-access-key }}
+          manifest-key: ${{ github.event.repository.name }}-release-ios
+          pr-comment: false
+
+      - name: Compile through the build cache
+        if: steps.kache.outputs.access-key-id != ''
+        run: ./catapult/wrap_rustc.sh
 
       - uses: oven-sh/setup-bun@v2
         if: steps.cfg.outputs.kind == 'tauri' && steps.cfg.outputs.package_manager == 'bun'
@@ -772,6 +799,14 @@ jobs:
           NOTARIZATION_KEY_ID: ${{ secrets.NOTARIZATION_KEY_ID }}
           NOTARIZATION_ISSUER_ID: ${{ secrets.NOTARIZATION_ISSUER_ID }}
         run: ./catapult/release.sh "${{ steps.ver.outputs.version }}" --channels appstore
+
+      - name: Save the build cache
+        if: steps.kache.outputs.access-key-id != ''
+        continue-on-error: true
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./catapult/save_cache.sh
 
   play:
     if: contains(inputs.channels, 'play') && (inputs.platform == 'android' || inputs.platform == 'mobile')
@@ -815,6 +850,7 @@ jobs:
           {
             echo "kind=${CATAPULT_BUILD_KIND:-swift}"
             echo "package_manager=${CATAPULT_BUILD_PACKAGE_MANAGER:-npm}"
+            echo "cache_bucket=${CATAPULT_CACHE_BUCKET:-}"
           } >>"$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
@@ -829,6 +865,32 @@ jobs:
         if: steps.cfg.outputs.kind == 'tauri'
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Set up the build cache
+        id: kache
+        if: steps.cfg.outputs.kind == 'tauri' && steps.cfg.outputs.cache_bucket != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          S3_ACCOUNT_ID: ${{ secrets.S3_ACCOUNT_ID }}
+        run: ./catapult/r2_credentials.sh
+
+      # Every app shares the compiled crates, and each keeps its own prefetch manifest per platform.
+      - uses: kunobi-ninja/kache-action@v1
+        if: steps.kache.outputs.access-key-id != ''
+        with:
+          version: ${{ env.KACHE_RELEASE }}
+          s3-bucket: ${{ steps.cfg.outputs.cache_bucket }}
+          s3-prefix: kache/main
+          s3-endpoint: ${{ steps.kache.outputs.endpoint }}
+          s3-region: auto
+          s3-access-key-id: ${{ steps.kache.outputs.access-key-id }}
+          s3-secret-access-key: ${{ steps.kache.outputs.secret-access-key }}
+          manifest-key: ${{ github.event.repository.name }}-release-android
+          pr-comment: false
+
+      - name: Compile through the build cache
+        if: steps.kache.outputs.access-key-id != ''
+        run: ./catapult/wrap_rustc.sh
 
       - uses: oven-sh/setup-bun@v2
         if: steps.cfg.outputs.kind == 'tauri' && steps.cfg.outputs.package_manager == 'bun'
@@ -862,3 +924,11 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: ./catapult/release.sh "${{ steps.ver.outputs.version }}" --channels play
+
+      - name: Save the build cache
+        if: steps.kache.outputs.access-key-id != ''
+        continue-on-error: true
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./catapult/save_cache.sh

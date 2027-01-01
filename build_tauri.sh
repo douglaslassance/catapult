@@ -54,7 +54,10 @@ DIST_DIR="$CATAPULT_DIST_DIR"
 TAURI_DIR="$CATAPULT_BUILD_TAURI_DIR"
 BASENAME="${SLUG}-${VERSION}-${TARGET}"
 # dev.sh sets CATAPULT_DEV_CONFIG to build a development bundle, which it signs and installs itself.
-BUNDLE_DIR="${TAURI_DIR}/target/${CATAPULT_DEV_CONFIG:-release}/bundle"
+# A Cargo workspace builds into its root's target folder rather than the Tauri crate's own.
+TARGET_DIR="$(cargo metadata --format-version 1 --no-deps --manifest-path "${TAURI_DIR}/Cargo.toml" |
+    "$CATAPULT_PYTHON" -c 'import json, sys; print(json.load(sys.stdin)["target_directory"].replace("\\", "/"))' | tr -d '\r')"
+BUNDLE_DIR="${TARGET_DIR}/${CATAPULT_DEV_CONFIG:-release}/bundle"
 DEV_ARGS=()
 if [ -n "${CATAPULT_DEV_CONFIG:-}" ]; then
     DEV_ARGS=(--no-sign --config '{"bundle":{"createUpdaterArtifacts":false}}')

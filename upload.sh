@@ -1,12 +1,13 @@
 #!/bin/bash
 # upload.sh - Upload DMG (+ Sparkle appcast) to S3-compatible storage, then record the release.
-# Desktop builds upload every artifact their host produced (.dmg, .msi, .deb, .AppImage, and a Cargo app's .tar.gz).
+# Desktop builds upload every artifact their host produced (.dmg, .msi, .deb, .AppImage, and a Cargo app's .tar.gz),
+# a Cargo app's with their .sha256, for its own updater to check.
 # Requires [s3] section in catapult.toml.
 #
 # Usage: upload.sh [version]
 
 if [[ "$1" == "-h" || "$1" == "--help" ]]; then
-    sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
 fi
 
@@ -52,6 +53,9 @@ if [ "$CATAPULT_BUILD_PLATFORM" = "desktop" ]; then
     for EXT in dmg msi deb AppImage tar.gz; do
         if [ -f "${DIST_DIR}/${SLUG}-${VERSION}-${TARGET}.${EXT}" ]; then
             ARTIFACTS+=("${SLUG}-${VERSION}-${TARGET}.${EXT}")
+            if [ "$CATAPULT_BUILD_KIND" = "cargo" ]; then
+                ARTIFACTS+=("${SLUG}-${VERSION}-${TARGET}.${EXT}.sha256")
+            fi
         fi
     done
 fi
